@@ -51,7 +51,20 @@ namespace SokuLauncher.Shared.Utils
             {
                 var json = File.ReadAllText(configFileName);
 
-                Config = JsonConvert.DeserializeObject<ConfigModel>(json) ?? new ConfigModel();
+                ConfigModel config = null;
+                try
+                {
+                    config = JsonConvert.DeserializeObject<ConfigModel>(json);
+                }
+                finally
+                {
+                    // Null also means an empty file. Back it up before anything saves over it.
+                    if (config == null)
+                    {
+                        File.Copy(configFileName, configFileName + ".corrupt.bak", true);
+                    }
+                }
+                Config = config ?? new ConfigModel();
 
                 if (Config.SokuModSettingGroups != null)
                 {

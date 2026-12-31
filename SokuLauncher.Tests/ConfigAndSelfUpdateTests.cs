@@ -20,6 +20,7 @@ namespace SokuLauncher.Tests
     {
         // ConfigUtil always uses the folder of the running exe, which is the test output folder here.
         private readonly string configPath = Path.Combine(Static.SelfFileDir, "SokuLauncher.json");
+        private readonly string corruptBackupPath = Path.Combine(Static.SelfFileDir, "SokuLauncher.json.corrupt.bak");
         private GameDir game;
 
         [TestInitialize] public void Setup() { game = new GameDir(); }
@@ -28,6 +29,7 @@ namespace SokuLauncher.Tests
         public void Teardown()
         {
             File.Delete(configPath);
+            File.Delete(corruptBackupPath);
             game.Dispose();
         }
 
@@ -50,6 +52,46 @@ namespace SokuLauncher.Tests
             CollectionAssert.AreEqual(new[] { "SokuCN-github", "SokuCN-gitee" }, util.Config.Sources.Select(x => x.Name).ToArray());
             string savedId = (string)JObject.Parse(File.ReadAllText(configPath))["SokuModSettingGroups"][0]["Id"];
             Assert.AreEqual(util.Config.SokuModSettingGroups.Single().Id, savedId);
+        }
+
+        [TestMethod]
+        public void ReadConfig_BrokenFile_IsBackedUp()
+        {
+            const string broken = "{\"SokuModSettingGroups\":[{\"Name\":\"Mine\"}";
+            File.WriteAllText(configPath, broken);
+
+            Assert.Throws<JsonException>(() => new ConfigUtil().ReadConfig());
+
+            Assert.AreEqual(broken, File.ReadAllText(corruptBackupPath));
+        }
+
+        [TestMethod]
+        [DataRow("", DisplayName = "empty")]
+        [DataRow("\0\0\0\0", DisplayName = "zeros after a power loss")]
+        public void ReadConfig_FileWithoutContent_IsBackedUpBeforeTheAutomaticSave(string content)
+        {
+            string gameExe = Path.Combine(Static.SelfFileDir, "th123.exe");
+            File.WriteAllText(gameExe, "game");
+            File.WriteAllText(configPath, content);
+            Directory.SetCurrentDirectory(Static.SelfFileDir);
+            try
+            {
+                new ConfigUtil().ReadConfig();
+            }
+            finally { File.Delete(gameExe); }
+
+            Assert.AreEqual("th123.exe", (string)JObject.Parse(File.ReadAllText(configPath))["SokuFileName"], "nothing was saved automatically");
+            Assert.AreEqual(content, File.ReadAllText(corruptBackupPath));
+        }
+
+        [TestMethod]
+        public void ReadConfig_ValidFile_IsNotBackedUp()
+        {
+            File.WriteAllText(configPath, JsonConvert.SerializeObject(new { SokuDirPath = game.Path, SokuFileName = "th123.exe" }));
+
+            new ConfigUtil().ReadConfig();
+
+            Assert.IsFalse(File.Exists(corruptBackupPath));
         }
 
         [TestMethod]
