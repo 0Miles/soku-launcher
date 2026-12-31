@@ -1,5 +1,6 @@
 ﻿
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SokuModManager.Models.Mod;
 using System;
 using System.Collections.Generic;
@@ -22,6 +23,8 @@ namespace SokuModManager
         public bool IsLoaded { get; private set; }
 
         public List<string> ToBeDeletedDirList { get; private set; } = new List<string>();
+
+        private readonly List<string> deletedPathList = new List<string>();
 
         public string DefaultModsDir { get; private set; }
         public bool SWRSToysD3d9Exist { get { return File.Exists(Path.Combine(SokuDirFullPath, "d3d9.dll")); } }
@@ -183,12 +186,12 @@ namespace SokuModManager
 
                     foreach (var module in modLoaderSettings.Modules ?? new Dictionary<string, ModLoaderSettingsModuleModel>())
                     {
-                        string fullPath = Path.Combine(SokuDirFullPath, module.Key.Trim().Replace('/', Path.DirectorySeparatorChar));
+                        string fullPath = ResolvePath(SokuDirFullPath, module.Key);
                         if (!File.Exists(fullPath))
                         {
                             continue;
                         }
-                        var modInfo = ModInfoList.FirstOrDefault(x => x.FullPath.ToLower() == fullPath.ToLower());
+                        var modInfo = GetModInfoByFullPath(fullPath);
                         if (modInfo == null)
                         {
                             modInfo = GetModInfo(fullPath);
@@ -227,59 +230,27 @@ namespace SokuModManager
                 string iniFilePath = Path.Combine(SokuDirFullPath, "SWRSToys.ini");
                 try
                 {
-                    if (!File.Exists(iniFilePath))
+                    foreach (var entry in new SWRSToysIni(iniFilePath, SokuDirFullPath).Entries)
                     {
-                        return;
-                    }
-
-                    string[] lines = File.ReadAllLines(iniFilePath);
-
-                    bool isModuleSectionsStart = false;
-
-                    foreach (string line in lines)
-                    {
-                        string trimmedLine = line.Trim();
-
-                        if (trimmedLine.ToLower() == "[module]")
+                        if (!File.Exists(entry.FullPath))
                         {
-                            isModuleSectionsStart = true;
-                        }
-                        else if (trimmedLine.StartsWith("[") && trimmedLine.ToLower() != "[module]")
-                        {
-                            break;
+                            continue;
                         }
 
-                        if (isModuleSectionsStart && !string.IsNullOrEmpty(trimmedLine))
+                        var modInfo = GetModInfoByFullPath(entry.FullPath);
+
+                        if (modInfo == null)
                         {
-                            string[] splitedLine = trimmedLine.Split('=');
-                            if (splitedLine.Length > 1)
+                            modInfo = GetModInfo(entry.FullPath);
+                            if (modInfo != null)
                             {
-                                bool enabled = !splitedLine[0].StartsWith(";");
-
-                                string[] splitedPath = splitedLine[1].Split(';');
-                                string fullPath = Path.Combine(SokuDirFullPath, splitedPath[0].Trim().Replace('/', Path.DirectorySeparatorChar));
-
-                                if (!File.Exists(fullPath))
-                                {
-                                    continue;
-                                }
-
-                                var modInfo = ModInfoList.FirstOrDefault(x => x.FullPath.ToLower() == fullPath.ToLower());
-
-                                if (modInfo == null)
-                                {
-                                    modInfo = GetModInfo(fullPath);
-                                    if (modInfo != null)
-                                    {
-                                        ModInfoList.Add(modInfo);
-                                    }
-                                }
-
-                                if (modInfo != null)
-                                {
-                                    modInfo.Enabled = enabled;
-                                }
+                                ModInfoList.Add(modInfo);
                             }
+                        }
+
+                        if (modInfo != null)
+                        {
+                            modInfo.Enabled = entry.Enabled;
                         }
                     }
                 }
@@ -290,6 +261,24 @@ namespace SokuModManager
                     throw new IOException($"{iniFilePath}: {ex.Message}", ex);
                 }
             }
+        }
+
+        // null: not a valid path
+        internal static string ResolvePath(string sokuDirFullPath, string path)
+        {
+            try
+            {
+                return Path.GetFullPath(Path.Combine(sokuDirFullPath, path.Trim()));
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return null;
+            }
+        }
+
+        private ModInfoModel GetModInfoByFullPath(string fullPath)
+        {
+            return ModInfoList.FirstOrDefault(x => string.Equals(x.FullPath, fullPath, StringComparison.OrdinalIgnoreCase));
         }
 
         public ModInfoModel GetModInfoByModName(string modName)
@@ -340,44 +329,88 @@ namespace SokuModManager
 
             Directory.SetCurrentDirectory(SokuDirFullPath);
 
+            string iniFilePath = Path.Combine(SokuDirFullPath, "SWRSToys.ini");
+            var ini = new SWRSToysIni(iniFilePath, SokuDirFullPath);
+            ini.Merge(ModInfoList, IsDeleted);
+
             string modLoaderSettingsPath = Path.Combine(SokuDirFullPath, "ModLoaderSettings.json");
             if (File.Exists(modLoaderSettingsPath))
             {
-                ModLoaderSettingsModel modLoaderSettingsModel = new ModLoaderSettingsModel
-                {
-                    Modules = ModInfoList
-                           .Select(modInfo =>
-                                new KeyValuePair<string, ModLoaderSettingsModuleModel>(
-                                    modInfo.RelativePath,
-                                    new ModLoaderSettingsModuleModel
-                                    {
-                                        Enabled = modInfo.Enabled,
-                                        Priority = modInfo.Priority
-                                    }
-                                ))
-                           .ToDictionary(x => x.Key, x => x.Value)
-                };
-
-                JsonSerializerSettings settings = new JsonSerializerSettings
-                {
-                    NullValueHandling = NullValueHandling.Ignore,
-                    ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver()
-                };
-
-                AtomicFile.WriteAllText(modLoaderSettingsPath, JsonConvert.SerializeObject(modLoaderSettingsModel, settings));
+                var settings = ReadModLoaderSettings(modLoaderSettingsPath);
+                MergeModLoaderSettings((JObject)settings["modules"]);
+                AtomicFile.WriteAllText(modLoaderSettingsPath, settings.ToString(Formatting.None));
             }
 
-            string iniFilePath = Path.Combine(SokuDirFullPath, "SWRSToys.ini");
+            ini.Save(iniFilePath);
+        }
 
-            var iniContent = new StringBuilder();
-            iniContent.AppendLine("[Module]");
-
-            var sortedModInfoList = ModInfoList.OrderByDescending(mod => mod.Priority ?? 0).ToList();
-            foreach (var modInfo in sortedModInfoList)
+        private static JObject ReadModLoaderSettings(string path)
+        {
+            var serializerSettings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+            var settings = JsonConvert.DeserializeObject<JObject>(File.ReadAllText(path), serializerSettings) ?? throw new InvalidDataException();
+            if (settings["modules"] == null || settings["modules"].Type == JTokenType.Null)
             {
-                iniContent.AppendLine((modInfo.Enabled ? "" : ";") + $"{modInfo.Name}={modInfo.RelativePath}");
+                settings["modules"] = new JObject();
             }
-            AtomicFile.WriteAllText(iniFilePath, iniContent.ToString());
+            return settings["modules"] is JObject ? settings : throw new InvalidDataException("\"modules\" is not an object");
+        }
+
+        // Modules that are not in ModInfoList, unknown fields and the spelling of the paths stay as they are.
+        private void MergeModLoaderSettings(JObject modules)
+        {
+            var switchedOnDirs = GetSwitchedOnDirs(ModInfoList, modules.Properties().Where(x => IsEnabled(x.Value)).Select(x => ResolvePath(SokuDirFullPath, x.Name)));
+            var newModInfoList = ModInfoList.ToList();
+            foreach (var property in modules.Properties().ToList())
+            {
+                string fullPath = ResolvePath(SokuDirFullPath, property.Name);
+                var modInfo = GetModInfoByFullPath(fullPath);
+                if (modInfo != null)
+                {
+                    SetModule(modules, property.Name, modInfo);
+                    newModInfoList.Remove(modInfo);
+                }
+                else if (fullPath != null && IsDeleted(fullPath))
+                {
+                    property.Remove();
+                }
+                else if (fullPath != null && IsEnabled(property.Value) && switchedOnDirs.Contains(Path.GetDirectoryName(fullPath)))
+                {
+                    property.Value["enabled"] = false;
+                }
+            }
+
+            foreach (var modInfo in newModInfoList)
+            {
+                SetModule(modules, modInfo.RelativePath, modInfo);
+            }
+        }
+
+        private static bool IsEnabled(JToken module)
+        {
+            return module is JObject && bool.TryParse(module["enabled"]?.ToString(), out bool enabled) && enabled;
+        }
+
+        // The folders of the mods that are switched on by this save. The list shows only the main file of their mod.json.
+        // The other DLLs there, such as an older version of the mod, could not be switched off by the user.
+        internal static HashSet<string> GetSwitchedOnDirs(List<ModInfoModel> modInfoList, IEnumerable<string> enabledBefore)
+        {
+            var enabledPaths = new HashSet<string>(enabledBefore, StringComparer.OrdinalIgnoreCase);
+            return new HashSet<string>(
+                modInfoList.Where(x => x.Enabled && x.IsFromRegularJson && !enabledPaths.Contains(x.FullPath)).Select(x => Path.GetDirectoryName(x.FullPath)),
+                StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static void SetModule(JObject modules, string key, ModInfoModel modInfo)
+        {
+            if (!(modules[key] is JObject module))
+            {
+                modules[key] = module = new JObject();
+            }
+            module["enabled"] = modInfo.Enabled;
+            if (modInfo.Priority != null)
+            {
+                module["priority"] = modInfo.Priority;
+            }
         }
 
         // A mod in its own folder below modules is deleted with that folder.
@@ -428,6 +461,12 @@ namespace SokuModManager
             return ModInfoList.Where(x => ToBeDeletedDirList.Any(path => IsSameOrInside(x.FullPath, path))).ToList();
         }
 
+        // Other missing DLLs were not removed by the user here, so their settings are kept.
+        private bool IsDeleted(string fullPath)
+        {
+            return !File.Exists(fullPath) && deletedPathList.Any(path => IsSameOrInside(fullPath, path));
+        }
+
         // Deletes as much as possible, removes the mods that are gone from ModInfoList, then throws if something failed.
         public void ExecuteDelete()
         {
@@ -454,8 +493,8 @@ namespace SokuModManager
                 }
             }
 
-            var deletedMods = GetModsToBeDeleted().Where(x => !File.Exists(x.FullPath)).ToList();
-            ModInfoList.RemoveAll(deletedMods.Contains);
+            deletedPathList.AddRange(ToBeDeletedDirList);
+            ModInfoList.RemoveAll(x => IsDeleted(x.FullPath));
             ToBeDeletedDirList.Clear();
 
             if (errors.Count > 0)
