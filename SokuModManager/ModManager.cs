@@ -307,9 +307,10 @@ namespace SokuModManager
             return ModInfoList.FirstOrDefault(x => string.Equals(x.FullPath, fullPath, StringComparison.OrdinalIgnoreCase));
         }
 
+        // If several mods have the name, the one in use is preferred.
         public ModInfoModel GetModInfoByModName(string modName)
         {
-            return ModInfoList.FirstOrDefault(x => x.Name.ToLower() == modName.ToLower() || x.DirName.ToLower() == modName.ToLower() && x.SameDirModPathList.Count == 0);
+            return ModInfoList.OrderByDescending(x => x.Enabled).FirstOrDefault(x => x.Name.ToLower() == modName.ToLower() || x.DirName.ToLower() == modName.ToLower() && x.SameDirModPathList.Count == 0);
         }
 
         public ModInfoModel GetModInfoByModFileName(string modFileName)
@@ -317,9 +318,20 @@ namespace SokuModManager
             return ModInfoList.FirstOrDefault(x => x.Name.ToLower() == Path.GetFileNameWithoutExtension(modFileName).ToLower());
         }
 
+        // Enabling a name enables one mod, disabling it disables every mod with that name.
         public void ChangeModEnabled(string modName, bool enabled)
         {
             var modInfo = GetModInfoByModName(modName);
+            while (modInfo != null && modInfo.Enabled != enabled)
+            {
+                modInfo.Enabled = enabled;
+                modInfo = GetModInfoByModName(modName);
+            }
+        }
+
+        public void ChangeModEnabledByFullPath(string fullPath, bool enabled)
+        {
+            var modInfo = GetModInfoByFullPath(fullPath);
             if (modInfo != null)
             {
                 modInfo.Enabled = enabled;

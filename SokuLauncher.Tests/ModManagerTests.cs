@@ -527,6 +527,42 @@ namespace SokuLauncher.Tests
             Assert.AreEqual("[Module]\r\nA=modules/A/A.dll\r\n;B=modules/B/B.dll\r\n", game.Read("SWRSToys.ini"));
         }
 
+        private ModManager LoadTwoModsNamedX(bool aEnabled, bool bEnabled)
+        {
+            game.AddMod("A", "{\"name\":\"X\",\"main\":\"A.dll\"}");
+            game.AddMod("B", "{\"name\":\"X\",\"main\":\"B.dll\"}");
+            game.Write("SWRSToys.ini", $"[Module]\r\n{(aEnabled ? "" : ";")}A=modules/A/A.dll\r\n{(bEnabled ? "" : ";")}B=modules/B/B.dll\r\n");
+            return Load();
+        }
+
+        [TestMethod]
+        public void ChangeModEnabledByFullPath_SwitchesOnlyThatCopy()
+        {
+            var manager = LoadTwoModsNamedX(true, false);
+
+            manager.ChangeModEnabledByFullPath(game.Combine("modules", "A", "A.dll"), false);
+            manager.ChangeModEnabledByFullPath(game.Combine("modules", "B", "B.dll"), true);
+            manager.SaveSWRSToysIni();
+
+            CollectionAssert.AreEqual(new[] { "modules/B/B.dll" }, LoadedBySWRSToys());
+        }
+
+        [TestMethod]
+        [DataRow(false, true, "X", null, "modules/B/B.dll", DisplayName = "enable: the copy in use stays")]
+        [DataRow(false, false, "X", null, "modules/A/A.dll", DisplayName = "enable: only the first copy")]
+        [DataRow(true, true, null, "x", "", DisplayName = "disable: every copy")]
+        [DataRow(false, true, "X", "X", "", DisplayName = "enable and disable: disable wins")]
+        public void ApplyModSettingGroup_ModsWithTheSameName(bool aEnabled, bool bEnabled, string enable, string disable, string expected)
+        {
+            LoadTwoModsNamedX(aEnabled, bEnabled).ApplyModSettingGroup(new ModSettingGroupModel
+            {
+                EnableMods = enable == null ? null : new List<string> { enable },
+                DisableMods = disable == null ? null : new List<string> { disable }
+            });
+
+            Assert.AreEqual(expected, string.Join(",", LoadedBySWRSToys()));
+        }
+
         [TestMethod]
         [DataRow("{ broken", DisplayName = "broken")]
         [DataRow("", DisplayName = "empty")]

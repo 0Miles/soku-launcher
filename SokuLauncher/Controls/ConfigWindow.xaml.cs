@@ -154,7 +154,7 @@ namespace SokuLauncher.Controls
 
                 foreach (var modInfoViewModel in ViewModel.ModInfoList)
                 {
-                    ViewModel.ModManager.ChangeModEnabled(modInfoViewModel.Name, modInfoViewModel.Enabled);
+                    ViewModel.ModManager.ChangeModEnabledByFullPath(modInfoViewModel.FullPath, modInfoViewModel.Enabled);
                 }
 
                 // Delete before saving, so that the setting files no longer list the deleted mods.
