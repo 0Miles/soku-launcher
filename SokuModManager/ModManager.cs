@@ -373,9 +373,32 @@ namespace SokuModManager
 
         }
 
+        // A mod in its own folder below modules is deleted with that folder.
+        // Anywhere else the folder also holds other things (the game itself), so only the DLL is deleted.
+        private string GetDeletePath(ModInfoModel modInfo)
+        {
+            return Path.GetFullPath(IsInside(modInfo.DirName, DefaultModsDir) ? modInfo.DirName : modInfo.FullPath);
+        }
+
+        private static bool IsSameOrInside(string path, string dir)
+        {
+            path = Path.GetFullPath(path).TrimEnd('\\') + '\\';
+            dir = Path.GetFullPath(dir).TrimEnd('\\') + '\\';
+            return path.StartsWith(dir, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsInside(string path, string dir)
+        {
+            return IsSameOrInside(path, dir) && !IsSameOrInside(dir, path);
+        }
+
         public void AddModToBeDeleted(ModInfoModel modInfo)
         {
-            ToBeDeletedDirList.Add(modInfo.DirName);
+            string path = GetDeletePath(modInfo);
+            if (!ToBeDeletedDirList.Contains(path, StringComparer.OrdinalIgnoreCase))
+            {
+                ToBeDeletedDirList.Add(path);
+            }
         }
 
         public void AddModToBeDeleted(string modName)
@@ -383,17 +406,55 @@ namespace SokuModManager
             var modInfo = GetModInfoByModName(modName);
             if (modInfo != null)
             {
-                ToBeDeletedDirList.Add(modInfo.DirName);
+                AddModToBeDeleted(modInfo);
             }
         }
 
+        public void RemoveModToBeDeleted(ModInfoModel modInfo)
+        {
+            ToBeDeletedDirList.RemoveAll(path => IsSameOrInside(modInfo.FullPath, path));
+        }
+
+        // Deleting a folder also deletes the mods in its subfolders.
+        public List<ModInfoModel> GetModsToBeDeleted()
+        {
+            return ModInfoList.Where(x => ToBeDeletedDirList.Any(path => IsSameOrInside(x.FullPath, path))).ToList();
+        }
+
+        // Deletes as much as possible, removes the mods that are gone from ModInfoList, then throws if something failed.
         public void ExecuteDelete()
         {
+            var errors = new List<string>();
             foreach (string path in ToBeDeletedDirList)
             {
-                Directory.Delete(path, true);
+                try
+                {
+                    if (Directory.Exists(path))
+                    {
+                        if (!IsInside(path, DefaultModsDir)) throw new InvalidOperationException("Not a mod folder");
+                        Directory.Delete(path, true);
+                    }
+                    else if (File.Exists(path))
+                    {
+                        if (!path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Not a DLL");
+                        File.Delete(path);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError($"Delete {path} failed", ex);
+                    errors.Add($"{path}: {ex.Message}");
+                }
             }
+
+            var deletedMods = GetModsToBeDeleted().Where(x => !File.Exists(x.FullPath)).ToList();
+            ModInfoList.RemoveAll(deletedMods.Contains);
             ToBeDeletedDirList.Clear();
+
+            if (errors.Count > 0)
+            {
+                throw new IOException(string.Join(Environment.NewLine, errors));
+            }
         }
 
         public void ApplyModSettingGroup(ModSettingGroupModel settingGroup)

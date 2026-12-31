@@ -136,25 +136,13 @@ namespace SokuLauncher.Controls
         private void DeleteMod_Click(object sender, RoutedEventArgs e)
         {
             var menuItem = (MenuItem)sender;
-            var dirPath = (string)menuItem.Tag;
-
-            foreach(var modInfo in ModInfoList.Where(x => x.DirName == dirPath))
-            {
-                modInfo.ToBeDeleted = true;
-            }
-            ModDeleted(dirPath, e);
+            ModDeleted((string)menuItem.Tag, e);
         }
         
         private void UndeleteMod_Click(object sender, RoutedEventArgs e)
         {
             var menuItem = (MenuItem)sender;
-            var dirPath = (string)menuItem.Tag;
-
-            foreach(var modInfo in ModInfoList.Where(x => x.DirName == dirPath))
-            {
-                modInfo.ToBeDeleted = false;
-            }
-            ModUndeleted(dirPath, e);
+            ModUndeleted((string)menuItem.Tag, e);
         }
 
         private void SelectorListView_PreviewMouseRightButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)

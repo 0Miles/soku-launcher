@@ -113,7 +113,9 @@
     <system:String x:Key="ConfigWindow-UpdateTab-AutoCheckForUpdatesOnStartup">Auto check for updates on startup</system:String>
     <system:String x:Key="ConfigWindow-UpdateTab-AutoCheckForInstallableMods">Auto check for installable mods before launching the game</system:String>
 
+    <system:String x:Key="ConfigWindow-DeleteConfirm-Message">The following will be permanently deleted:\n{0}\n\nMods that will be removed:\n{1}</system:String>
     <system:String x:Key="ConfigWindow-DeleteFailed">Delete failed</system:String>
+    <system:String x:Key="ConfigWindow-DeleteFailed-Hint">Some of the files may already have been deleted. Close the game and try again.</system:String>
     <system:String x:Key="ConfigWindow-SaveConfigFailed">Save config failed</system:String>
     <system:String x:Key="ConfigWindow-ImageAndVideoFilter">Image files (*.png,*.jpg,*.jpeg,*.gif,*.bmp)|*.jpg;*.jpeg;*.png;*.gif;*.bmp|Video files (*.mp4,*.avi,*.wmv)|*.mp4;*.avi;*.wmv</system:String>
     <system:String x:Key="ConfigWindow-OriginImageNotFound">Origin image not found</system:String>

@@ -102,23 +102,130 @@ namespace SokuLauncher.Tests
             Assert.IsEmpty(manager.ToBeDeletedDirList);
         }
 
-        [KnownBug("deleting a mod whose dll sits in the game folder deletes the game folder")]
-        public void ExecuteDelete_NeverDeletesTheGameFolder()
+        [TestMethod]
+        [DataRow("foo.dll", DisplayName = "in the game folder")]
+        [DataRow("modules/foo.dll", DisplayName = "directly in modules")]
+        [DataRow("modules/../foo.dll", DisplayName = "in the game folder, written with ..")]
+        [DataRow("../shared/foo.dll", DisplayName = "outside the game")]
+        public void ExecuteDelete_DllWithoutItsOwnFolder_DeletesOnlyTheDll(string dll)
         {
-            game.Write("foo.dll", "x");
-            game.Write("SWRSToys.ini", "[Module]\r\nfoo=foo.dll\r\n");
+            game.AddMod("Other");
+            game.Write(dll, "x");
+            string neighbour = game.Write(Path.Combine(Path.GetDirectoryName(dll), "neighbour.txt"), "x");
+            game.Write("SWRSToys.ini", $"[Module]\r\nfoo={dll}\r\n");
             var manager = Load();
             Directory.SetCurrentDirectory(TestEnvironment.SuiteRoot);
 
-            // How the fix refuses (skip or throw) is left open; the game must survive.
-            try
-            {
-                manager.AddModToBeDeleted("foo");
-                manager.ExecuteDelete();
-            }
-            catch (Exception) { }
+            manager.AddModToBeDeleted("foo");
+            manager.ExecuteDelete();
+
+            Assert.IsFalse(File.Exists(game.Combine(dll)));
+            Assert.IsTrue(File.Exists(neighbour), "a neighbouring file was deleted");
+            Assert.IsTrue(File.Exists(game.Combine("th123.exe")), "th123.exe was deleted");
+            Assert.IsTrue(File.Exists(game.Combine("modules", "Other", "Other.dll")), "another mod was deleted");
+        }
+
+        [TestMethod]
+        [DataRow("", DisplayName = "game folder")]
+        [DataRow("modules", DisplayName = "modules folder")]
+        [DataRow("modules/A/..", DisplayName = "modules folder, written with ..")]
+        [DataRow("th123.exe", DisplayName = "not a dll")]
+        public void ExecuteDelete_RefusesPathsThatAreNotAMod(string path)
+        {
+            game.AddMod("A");
+            var manager = Load();
+            Directory.SetCurrentDirectory(TestEnvironment.SuiteRoot);
+            manager.ToBeDeletedDirList.Add(game.Combine(path));
+
+            Assert.ThrowsExactly<IOException>(() => manager.ExecuteDelete());
 
             Assert.IsTrue(File.Exists(game.Combine("th123.exe")), "th123.exe was deleted");
+            Assert.IsTrue(File.Exists(game.Combine("modules", "A", "A.dll")), "the mod was deleted");
+        }
+
+        [TestMethod]
+        public void ExecuteDelete_LockedMod_IsReportedAndKept_WhileTheOthersAreDeleted()
+        {
+            foreach (var name in new[] { "A", "B", "C" }) game.AddMod(name);
+            game.Write("SWRSToys.ini", "[Module]\r\nA=modules/A/A.dll\r\nB=modules/B/B.dll\r\nC=modules/C/C.dll\r\n");
+            var manager = Load();
+            manager.AddModToBeDeleted("A");
+            manager.AddModToBeDeleted("B");
+
+            using (File.Open(game.Combine("modules", "A", "A.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var ex = Assert.ThrowsExactly<IOException>(() => manager.ExecuteDelete());
+                StringAssert.Contains(ex.Message, game.Combine("modules", "A"));
+            }
+            manager.SaveSWRSToysIni();
+
+            Assert.IsFalse(Directory.Exists(game.Combine("modules", "B")));
+            Assert.AreEqual("[Module]\r\nA=modules/A/A.dll\r\nC=modules/C/C.dll\r\n", game.Read("SWRSToys.ini"));
+            Assert.IsEmpty(manager.ToBeDeletedDirList);
+        }
+
+        [TestMethod]
+        public void ExecuteDelete_DllGoneButFolderLeft_IsRemovedFromTheSettings()
+        {
+            game.AddMod("A");
+            game.Write("modules/A/z.txt", "x");
+            game.Write("SWRSToys.ini", "[Module]\r\nA=modules/A/A.dll\r\n");
+            var manager = Load();
+            manager.AddModToBeDeleted("A");
+
+            using (File.Open(game.Combine("modules", "A", "z.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.ThrowsExactly<IOException>(() => manager.ExecuteDelete());
+            }
+            manager.SaveSWRSToysIni();
+
+            Assert.IsFalse(File.Exists(game.Combine("modules", "A", "A.dll")));
+            Assert.AreEqual("[Module]\r\n", game.Read("SWRSToys.ini"));
+        }
+
+        [TestMethod]
+        public void DeletedMod_IsRemovedFromBothSettingFiles()
+        {
+            game.AddMod("A");
+            game.AddMod("B");
+            game.Write("SWRSToys.ini", "[Module]\r\nA=modules/A/A.dll\r\nB=modules/B/B.dll\r\n");
+            game.Write("ModLoaderSettings.json", "{\"modules\":{\"modules/A/A.dll\":{\"enabled\":true},\"modules/B/B.dll\":{\"enabled\":true}}}");
+            var manager = Load();
+
+            manager.AddModToBeDeleted("A");
+            manager.ExecuteDelete();
+            manager.SaveSWRSToysIni();
+
+            Assert.AreEqual("[Module]\r\nB=modules/B/B.dll\r\n", game.Read("SWRSToys.ini"));
+            Assert.AreEqual("{\"modules\":{\"modules/B/B.dll\":{\"enabled\":true}}}", game.Read("ModLoaderSettings.json"));
+        }
+
+        [TestMethod]
+        public void GetModsToBeDeleted_IncludesModsInSubfoldersIgnoringCase()
+        {
+            game.AddMod("Other");
+            game.AddMod("PackB");
+            game.Write("modules/Pack/main.dll", "x");
+            game.Write("modules/Pack/sub/E1.dll", "x");
+            game.Write("modules/Pack/sub/E2.dll", "x");
+            game.Write("SWRSToys.ini", "[Module]\r\nE1=modules/Pack/sub/E1.dll\r\nE2=Modules/pack/Sub/E2.dll\r\n");
+            var manager = Load();
+            string[] Marked() => manager.GetModsToBeDeleted().Select(x => x.Name).ToArray();
+
+            manager.AddModToBeDeleted("E1");
+            CollectionAssert.AreEquivalent(new[] { "E1", "E2" }, Marked());
+
+            manager.AddModToBeDeleted("main");
+            CollectionAssert.AreEquivalent(new[] { "main", "E1", "E2" }, Marked());
+
+            // Keeping main still deletes the subfolder that was marked on its own.
+            manager.RemoveModToBeDeleted(manager.GetModInfoByModName("main"));
+            CollectionAssert.AreEquivalent(new[] { "E1", "E2" }, Marked());
+
+            // Keeping E2 has to keep every folder that contains it.
+            manager.AddModToBeDeleted("main");
+            manager.RemoveModToBeDeleted(manager.GetModInfoByModName("E2"));
+            Assert.IsEmpty(Marked());
         }
 
         [KnownBug("one malformed mod.json aborts Refresh and the next save drops the mods after it")]

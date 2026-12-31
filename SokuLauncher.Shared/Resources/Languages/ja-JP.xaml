@@ -113,7 +113,9 @@
     <system:String x:Key="ConfigWindow-UpdateTab-AutoCheckForUpdatesOnStartup">起動時に自動で更新を確認</system:String>
     <system:String x:Key="ConfigWindow-UpdateTab-AutoCheckForInstallableMods">ゲーム起動前にモジュールの欠如を自動で確認</system:String>
 
+    <system:String x:Key="ConfigWindow-DeleteConfirm-Message">以下を完全に削除します:\n{0}\n\n削除されるモジュール:\n{1}</system:String>
     <system:String x:Key="ConfigWindow-DeleteFailed">削除に失敗しました</system:String>
+    <system:String x:Key="ConfigWindow-DeleteFailed-Hint">一部のファイルは既に削除されている可能性があります。ゲームを終了してからもう一度お試しください。</system:String>
     <system:String x:Key="ConfigWindow-SaveConfigFailed">設定の保存に失敗しました</system:String>
     <system:String x:Key="ConfigWindow-ImageAndVideoFilter">画像 (*.png,*.jpg,*.jpeg,*.gif,*.bmp)|*.jpg;*.jpeg;*.png;*.gif;*.bmp|動画 (*.mp4,*.avi,*.wmv)|*.mp4;*.avi;*.wmv</system:String>
     <system:String x:Key="ConfigWindow-OriginImageNotFound">元の画像が見つかりません</system:String>
