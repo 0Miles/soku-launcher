@@ -1,6 +1,7 @@
 ﻿using Microsoft.Win32;
 using Newtonsoft.Json;
 using SokuLauncher.Shared.Controls;
+using SokuModManager;
 using SokuModManager.Models.Mod;
 using SokuModManager.Models.Source;
 using System;
@@ -146,7 +147,7 @@ namespace SokuLauncher.Shared.Utils
             string configFileName = Path.Combine(Static.SelfFileDir, CONFIG_FILE_NAME);
 
             var jsonString = JsonConvert.SerializeObject(Config);
-            File.WriteAllText(configFileName, jsonString);
+            AtomicFile.WriteAllText(configFileName, jsonString);
         }
 
         private ConfigModel GenerateConfig()

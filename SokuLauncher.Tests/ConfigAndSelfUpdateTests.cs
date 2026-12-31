@@ -53,6 +53,23 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        public void SaveConfig_ReplacesTheFileAsAWhole()
+        {
+            File.WriteAllText(configPath, "old");
+            string link = Path.Combine(Path.GetDirectoryName(configPath), "SokuLauncher.link");
+            File.Delete(link);
+            GameDir.HardLink(configPath, link);
+            try
+            {
+                new ConfigUtil().SaveConfig();
+
+                Assert.IsNotNull(JObject.Parse(File.ReadAllText(configPath))["AutoCheckForUpdates"]);
+                Assert.AreEqual("old", File.ReadAllText(link));
+            }
+            finally { File.Delete(link); }
+        }
+
+        [TestMethod]
         public async Task GetAvailableSelfUpdateFileInfo_ReadsVersionInfoUrl()
         {
             using (var server = new LoopbackServer())

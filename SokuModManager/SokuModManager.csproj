@@ -46,6 +46,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AtomicFile.cs" />
     <Compile Include="Common.cs" />
     <Compile Include="IniFile.cs" />
     <Compile Include="Logger.cs" />

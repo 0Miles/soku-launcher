@@ -364,24 +364,20 @@ namespace SokuModManager
                     ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver()
                 };
 
-                File.WriteAllText(modLoaderSettingsPath, JsonConvert.SerializeObject(modLoaderSettingsModel, settings));
+                AtomicFile.WriteAllText(modLoaderSettingsPath, JsonConvert.SerializeObject(modLoaderSettingsModel, settings));
             }
 
             string iniFilePath = Path.Combine(SokuDirFullPath, "SWRSToys.ini");
 
-            using (StreamWriter writer = new StreamWriter(iniFilePath))
+            var iniContent = new StringBuilder();
+            iniContent.AppendLine("[Module]");
+
+            var sortedModInfoList = ModInfoList.OrderByDescending(mod => mod.Priority ?? 0).ToList();
+            foreach (var modInfo in sortedModInfoList)
             {
-
-                writer.WriteLine("[Module]");
-
-                var sortedModInfoList = ModInfoList.OrderByDescending(mod => mod.Priority ?? 0).ToList();
-                foreach (var modInfo in sortedModInfoList)
-                {
-                    writer.WriteLine((modInfo.Enabled ? "" : ";") + $"{modInfo.Name}={modInfo.RelativePath}");
-                }
-                writer.Close();
+                iniContent.AppendLine((modInfo.Enabled ? "" : ";") + $"{modInfo.Name}={modInfo.RelativePath}");
             }
-
+            AtomicFile.WriteAllText(iniFilePath, iniContent.ToString());
         }
 
         // A mod in its own folder below modules is deleted with that folder.

@@ -74,6 +74,39 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        public void Save_ReplacesTheFilesAsAWhole()
+        {
+            game.AddMod("A");
+            string ini = GameDir.HardLink(game.Write("SWRSToys.ini", "old ini"), game.Combine("ini.link"));
+            string json = GameDir.HardLink(game.Write("ModLoaderSettings.json", "{}"), game.Combine("json.link"));
+
+            Load().SaveSWRSToysIni();
+
+            Assert.AreEqual("[Module]\r\n;A=modules/A/A.dll\r\n", game.Read("SWRSToys.ini"));
+            Assert.AreEqual("{\"modules\":{\"modules/A/A.dll\":{\"enabled\":false}}}", game.Read("ModLoaderSettings.json"));
+            Assert.AreEqual("old ini", File.ReadAllText(ini));
+            Assert.AreEqual("{}", File.ReadAllText(json));
+            Assert.IsEmpty(Directory.GetFiles(game.Path, "*.tmp"));
+        }
+
+        [TestMethod]
+        public void Save_FileInUse_KeepsItAndLeavesNoTemporaryFile()
+        {
+            game.AddMod("A");
+            game.Write("SWRSToys.ini", "[Module]\r\n");
+            var manager = Load();
+
+            using (File.Open(game.Ini, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var ex = Assert.Throws<IOException>(() => manager.SaveSWRSToysIni());
+                StringAssert.Contains(ex.Message, game.Ini);
+            }
+
+            Assert.AreEqual("[Module]\r\n", game.Read("SWRSToys.ini"));
+            Assert.IsEmpty(Directory.GetFiles(game.Path, "*.tmp"));
+        }
+
+        [TestMethod]
         [DataRow("1.2.3", "1.2.3.0")]
         [DataRow("v2.0-beta4", "2.0.4.0")]
         [DataRow("1.2.3.4.5\n", "1.2.3.4")]
