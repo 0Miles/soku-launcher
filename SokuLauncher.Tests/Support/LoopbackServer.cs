@@ -15,7 +15,7 @@ namespace SokuLauncher.Tests.Support
     {
         private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
         private readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]>();
-        private readonly HashSet<string> withoutLength = new HashSet<string>();
+        private readonly Dictionary<string, int?> lengths = new Dictionary<string, int?>();
 
         public ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
         public string Url { get; }
@@ -28,10 +28,16 @@ namespace SokuLauncher.Tests.Support
         }
 
         /// <summary>Paths that were not added answer 404. Add everything before the first request.</summary>
-        public string Add(string path, byte[] body, bool contentLength = true)
+        public string Add(string path, byte[] body)
+        {
+            return Add(path, body, body.Length);
+        }
+
+        /// <param name="contentLength">null leaves the header out, a larger value than the body simulates a connection that breaks off.</param>
+        public string Add(string path, byte[] body, int? contentLength)
         {
             files["/" + path] = body;
-            if (!contentLength) withoutLength.Add("/" + path);
+            lengths["/" + path] = contentLength;
             return Url + path;
         }
 
@@ -75,8 +81,9 @@ namespace SokuLauncher.Tests.Support
 
                 bool found = files.TryGetValue(path, out byte[] body);
                 if (!found) body = new byte[0];
+                int? length = found ? lengths[path] : 0;
                 string head = (found ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 404 Not Found\r\n")
-                    + (withoutLength.Contains(path) ? "" : $"Content-Length: {body.Length}\r\n")
+                    + (length == null ? "" : $"Content-Length: {length}\r\n")
                     + "Connection: close\r\n\r\n";
                 byte[] headBytes = Encoding.ASCII.GetBytes(head);
                 stream.Write(headBytes, 0, headBytes.Length);

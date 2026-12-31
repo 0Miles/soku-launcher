@@ -78,15 +78,20 @@ namespace SokuModManager
             }
         }
 
+        private void DeleteDirectory(string directoryPath)
+        {
+            if (Directory.Exists(directoryPath))
+            {
+                DeleteReadOnlyFilesInDirectory(directoryPath);
+                Directory.Delete(directoryPath, true);
+            }
+        }
+
         private void ClearUpdateTempDir()
         {
             try
             {
-                if (Directory.Exists(sokuModUpdateTempDirPath))
-                {
-                    DeleteReadOnlyFilesInDirectory(sokuModUpdateTempDirPath);
-                    Directory.Delete(sokuModUpdateTempDirPath, true);
-                }
+                DeleteDirectory(sokuModUpdateTempDirPath);
             }
             catch { }
             Directory.CreateDirectory(sokuModUpdateTempDirPath);
@@ -250,8 +255,6 @@ namespace SokuModManager
                 List<string> downloadLinks;
                 string updateFileDir;
 
-                Exception lastError = null;
-
                 if (updateFileInfo.FromLocalArchive)
                 {
                     string localArchiveName = Path.GetFileNameWithoutExtension(updateFileInfo.LocalArchiveUri);
@@ -267,107 +270,39 @@ namespace SokuModManager
                     if (updateFileInfo.DownloadLinks == null || updateFileInfo.DownloadLinks.Count == 0) throw new Exception("No download link");
                     downloadLinks = updateFileInfo.DownloadLinks.Select(x => x.Url).ToList();
                     updateFileDir = Path.Combine(sokuModUpdateTempDirPath, updateFileInfo.Name);
-                    if (Directory.Exists(updateFileDir))
-                    {
-                        Directory.Delete(updateFileDir, true);
-                    }
                 }
 
-                Directory.CreateDirectory(updateFileDir);
-
+                Exception lastError = null;
                 foreach (string downloadLink in downloadLinks)
                 {
-                    Uri uri = new Uri(downloadLink);
-
-                    string remoteFileName = Path.GetFileName(uri.LocalPath);
-                    string downloadToTempFilePath = Path.Combine(updateFileDir, remoteFileName);
-
                     try
                     {
-                        if (downloadLink.StartsWith("file://"))
+                        // nothing of a previous link may be left when the next one is tried
+                        DeleteDirectory(updateFileDir);
+                        Directory.CreateDirectory(updateFileDir);
+
+                        string downloadToTempFilePath = await DownloadToDirectory(downloadLink, updateFileDir, updateFileInfo.Name, cancellationToken);
+
+                        if (updateFileInfo.Compressed)
                         {
-                            string localFilePath = new Uri(downloadLink).LocalPath;
-                            if (File.Exists(localFilePath))
+                            OnUpdaterStatusChanged(new UpdaterStatusChangedEventArgs
                             {
-                                File.Copy(localFilePath, downloadToTempFilePath);
-                            }
-                            else
-                            {
-                                throw new Exception($"File not found: {localFilePath}");
-                            }
+                                Status = UpdaterStatus.Extracting,
+                                Target = updateFileInfo.Name
+                            });
+                            ZipFile.ExtractToDirectory(downloadToTempFilePath, updateFileDir);
+                            File.Delete(downloadToTempFilePath);
                         }
-                        else if (downloadLink.StartsWith("http://") || downloadLink.StartsWith("https://"))
-                        {
-                            using (HttpClient client = new HttpClient())
-                            {
-
-                                client.Timeout = TimeSpan.FromMinutes(10);
-
-                                using (HttpResponseMessage response = await client.GetAsync(downloadLink, HttpCompletionOption.ResponseHeadersRead))
-                                {
-                                    // 確認回應狀態碼為成功
-                                    response.EnsureSuccessStatusCode();
-
-                                    // 確認 Content Headers 中有 Content-Length，以確定進度
-                                    if (response.Content.Headers.TryGetValues("Content-Length", out var contentLengthValues))
-                                    {
-                                        long totalBytes = long.Parse(contentLengthValues?.First() ?? "0");
-                                        long downloadedBytes = 0;
-
-                                        // 開啟目標檔案，並使用 Response Content 中的資料寫入
-                                        using (FileStream fileStream = File.OpenWrite(downloadToTempFilePath))
-                                        {
-
-                                            using (Stream contentStream = await response.Content.ReadAsStreamAsync())
-                                            {
-
-                                                byte[] buffer = new byte[8192];
-                                                int bytesRead;
-
-                                                // 逐步讀取和寫入檔案
-                                                while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
-                                                {
-                                                    cancellationToken?.ThrowIfCancellationRequested();
-                                                    await fileStream.WriteAsync(buffer, 0, bytesRead);
-                                                    downloadedBytes += bytesRead;
-
-                                                    int progressPercentage = (int)((double)downloadedBytes / totalBytes * 100);
-                                                    OnUpdaterStatusChanged(new UpdaterStatusChangedEventArgs
-                                                    {
-                                                        Status = UpdaterStatus.Downloading,
-                                                        Target = updateFileInfo.Name,
-                                                        Progress = progressPercentage
-                                                    });
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        return;
                     }
                     catch (Exception ex)
                     {
                         Logger.LogError(string.Format("Failed to download {0}", downloadLink), ex);
                         lastError = ex;
-                        continue;
                     }
-
-
-
-                    if (updateFileInfo.Compressed)
-                    {
-                        OnUpdaterStatusChanged(new UpdaterStatusChangedEventArgs
-                        {
-                            Status = UpdaterStatus.Extracting,
-                            Target = updateFileInfo.Name
-                        });
-                        ZipFile.ExtractToDirectory(downloadToTempFilePath, updateFileDir);
-                        File.Delete(downloadToTempFilePath);
-                    }
-                    return;
                 }
 
+                DeleteDirectory(updateFileDir);
                 // the innermost message names the actual cause, e.g. a host that cannot be resolved
                 throw new Exception(lastError.GetBaseException().Message, lastError);
             }
@@ -376,6 +311,49 @@ namespace SokuModManager
                 Logger.LogError(string.Format("Failed to download {0}", updateFileInfo.FileName), ex);
                 throw;
             }
+        }
+
+        private async Task<string> DownloadToDirectory(string downloadLink, string directoryPath, string target, CancellationToken? cancellationToken)
+        {
+            Uri uri = new Uri(downloadLink);
+            string filePath = Path.Combine(directoryPath, Path.GetFileName(uri.LocalPath));
+
+            if (uri.IsFile)
+            {
+                File.Copy(uri.LocalPath, filePath);
+                return filePath;
+            }
+
+            using (HttpClient client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
+            using (HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+
+                long? totalBytes = response.Content.Headers.ContentLength;
+                long downloadedBytes = 0;
+
+                using (FileStream fileStream = File.Create(filePath))
+                using (Stream contentStream = await response.Content.ReadAsStreamAsync())
+                {
+                    byte[] buffer = new byte[8192];
+                    int bytesRead;
+
+                    while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                    {
+                        cancellationToken?.ThrowIfCancellationRequested();
+                        await fileStream.WriteAsync(buffer, 0, bytesRead);
+                        downloadedBytes += bytesRead;
+
+                        OnUpdaterStatusChanged(new UpdaterStatusChangedEventArgs
+                        {
+                            Status = UpdaterStatus.Downloading,
+                            Target = target,
+                            Progress = totalBytes > 0 ? (int?)(downloadedBytes * 100 / totalBytes) : null
+                        });
+                    }
+                }
+            }
+            return filePath;
         }
 
         public void CopyAndReplaceFile(UpdateFileInfoModel updateFileInfo)

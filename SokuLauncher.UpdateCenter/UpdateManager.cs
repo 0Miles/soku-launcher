@@ -79,7 +79,7 @@ namespace SokuLauncher.UpdateCenter
                 switch (e.Status)
                 {
                     case UpdaterStatus.Downloading:
-                        StatusChanged?.Invoke(string.Format(LanguageService.GetString("UpdateManager-DownloadAndExtractFile-Downloading"), e.Target) + $" {e.Progress}%");
+                        StatusChanged?.Invoke(string.Format(LanguageService.GetString("UpdateManager-DownloadAndExtractFile-Downloading"), e.Target) + (e.Progress == null ? "" : $" {e.Progress}%"));
                         break;
                     case UpdaterStatus.Extracting:
                         StatusChanged?.Invoke(string.Format(LanguageService.GetString("UpdateManager-DownloadAndExtractFile-Extracting"), e.Target));

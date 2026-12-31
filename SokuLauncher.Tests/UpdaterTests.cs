@@ -138,13 +138,55 @@ namespace SokuLauncher.Tests
             Assert.DoesNotContain("M: ", message);
         }
 
-        [KnownBug("a response without Content-Length is never written to disk")]
+        [TestMethod]
         public async Task Update_WithoutContentLength_IsInstalled()
         {
             AddInstalledMod();
-            string url = server.Add("a.zip", LoopbackServer.Zip(("M/M.dll", "NEW")), contentLength: false);
+            string url = server.Add("a.zip", LoopbackServer.Zip(("M/M.dll", "NEW")), contentLength: null);
 
             var result = await Update(("github", url));
+
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+        }
+
+        [TestMethod]
+        [DataRow("html")]
+        [DataRow("truncated")]
+        [DataRow("invalid")]
+        public async Task Update_BrokenDownload_UsesTheNextLink(string kind)
+        {
+            AddInstalledMod();
+            byte[] package = LoopbackServer.Zip(("M/M.dll", "NEW"));
+            string broken =
+                kind == "html" ? server.Add("a.zip", Encoding.UTF8.GetBytes("<html>please sign in</html>")) :
+                kind == "truncated" ? server.Add("a.zip", package.Take(package.Length / 2).ToArray(), package.Length) :
+                "not a url";
+
+            var result = await Update(("gitee", broken), ("github", server.Add("b.zip", package)));
+
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+        }
+
+        // A zip that breaks off cannot be extracted anyway, for a plain file only the size tells.
+        [TestMethod]
+        public async Task Update_UncompressedDownloadBreaksOff_UsesTheNextLink()
+        {
+            var updater = new Updater(game.Path);
+            var info = new UpdateFileInfoModel
+            {
+                Name = "M",
+                FileName = "M.dll",
+                LocalFileDir = game.Combine("modules", "M"),
+                DownloadLinks = new[]
+                {
+                    server.Add("1/M.dll", Encoding.UTF8.GetBytes("a longer file that breaks"), 100),
+                    server.Add("2/M.dll", Encoding.UTF8.GetBytes("NEW"))
+                }.Select(x => new SourceModuleVersionDownloadLinkModel { Url = x }).ToList()
+            };
+
+            var result = (await updater.ExecuteUpdates(new List<UpdateFileInfoModel> { info })).Single();
 
             Assert.IsTrue(result.Success, result.Message);
             Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
