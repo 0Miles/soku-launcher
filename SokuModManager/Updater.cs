@@ -504,19 +504,21 @@ namespace SokuModManager
 
         private void CompleteLocalModuleInfo(List<UpdateFileInfoModel> updateFileInfos)
         {
+            if (updateFileInfos.Count == 0) return;
+
+            ModManager.Refresh();
+            try
+            {
+                ModManager.LoadSWRSToysSetting();
+            }
+            catch (IOException ex)
+            {
+                // only which mods are enabled is unknown, an update may even be what repairs this
+                Logger.LogError("Check for updates without the mod settings", ex);
+            }
+
             foreach (UpdateFileInfoModel updateFileInfo in updateFileInfos)
             {
-                ModManager.Refresh();
-                try
-                {
-                    ModManager.LoadSWRSToysSetting();
-                }
-                catch (IOException ex)
-                {
-                    // only which mods are enabled is unknown, an update may even be what repairs this
-                    Logger.LogError("Check for updates without the mod settings", ex);
-                }
-
                 switch (updateFileInfo.Name)
                 {
                     case "SokuModLoader":
