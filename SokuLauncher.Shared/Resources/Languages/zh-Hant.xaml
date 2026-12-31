@@ -39,6 +39,7 @@
     <system:String x:Key="UpdateManager-Updating">更新中</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-UpdateSelectionWindow-Desc">以下模組有可用更新，請確認您要更新的模組</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-Completed">更新完成</system:String>
+    <system:String x:Key="UpdateManager-ExecuteUpdates-Failed">以下模組安裝或更新失敗：</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-AllLatest">所有可用的模組均已更新至最新版本</system:String>
     <system:String x:Key="UpdateManager-CheckForInstallable-UpdateSelectionWindow-Desc">缺少以下模組，請安裝以確保遊戲正常運行</system:String>
     <system:String x:Key="UpdateManager-GetVersionInfoJson-Message">檢查版本資訊...</system:String>

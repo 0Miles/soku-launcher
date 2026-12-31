@@ -1,5 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SokuLauncher.Shared.Utils;
 using SokuLauncher.Tests.Support;
+using SokuLauncher.UpdateCenter;
 using SokuModManager;
 using SokuModManager.Models;
 using SokuModManager.Models.Source;
@@ -8,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Windows;
 
 namespace SokuLauncher.Tests
 {
@@ -82,7 +85,7 @@ namespace SokuLauncher.Tests
             Assert.AreEqual("x", game.Read("modules/M/data/x.txt"));
         }
 
-        [KnownBug("an update whose links all fail is reported as successful")]
+        [TestMethod]
         public async Task Update_AllLinksFail_IsReportedAsFailure()
         {
             AddInstalledMod();
@@ -91,6 +94,48 @@ namespace SokuLauncher.Tests
 
             Assert.AreEqual("OLD", game.Read("modules/M/M.dll"));
             Assert.IsFalse(result.Success);
+            Assert.Contains("404", result.Message);
+        }
+
+        [TestMethod]
+        public async Task Update_PackageWithoutMainDll_IsReportedAsFailure()
+        {
+            AddInstalledMod();
+            string url = server.Add("a.zip", LoopbackServer.Zip(("M/readme.txt", "x")));
+
+            var result = await Update(("github", url));
+
+            Assert.IsFalse(result.Success);
+            Assert.Contains("M.dll", result.Message);
+            Assert.IsFalse(File.Exists(game.Combine("modules/M/readme.txt")));
+        }
+
+        [TestMethod]
+        public async Task UpdateManager_OneModFails_UpdatesTheOthersAndNamesTheFailedOne()
+        {
+            if (Application.Current == null) new Application();
+            AddInstalledMod();
+            game.AddMod("Broken");
+            game.AddMod("Empty");
+            var source = Source("Broken", ("github", server.Url + "missing.zip"));
+            source.Modules.AddRange(Source("Empty").Modules);
+            source.Modules.AddRange(Source("M", ("github", server.Add("a.zip", LoopbackServer.Zip(("M/M.dll", "NEW"))))).Modules);
+            var util = new ConfigUtil();
+            util.Config.Sources = new List<SourceConfigModel> { new SourceConfigModel { Name = "S", Url = server.Url } };
+            var manager = new UpdateManager(util, new ModManager(game.Path));
+            await manager.FetchSourceListTask;
+            var messages = new List<string>();
+            manager.ShowMessage = (text, button, icon) => { messages.Add(text); return MessageBoxResult.OK; };
+
+            var results = await manager.ExecuteUpdates(manager.CurrentUpdater.GetUpdateFileInfosFromSource(source), false, "completed");
+
+            CollectionAssert.AreEqual(new[] { false, false, true }, results.Select(x => x.Success).ToArray());
+            Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+            string message = messages.Single();
+            Assert.Contains("Broken: ", message);
+            Assert.Contains("404", message);
+            Assert.Contains("Empty: ", message);
+            Assert.DoesNotContain("M: ", message);
         }
 
         [KnownBug("a response without Content-Length is never written to disk")]

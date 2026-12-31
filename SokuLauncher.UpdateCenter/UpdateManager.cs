@@ -34,6 +34,9 @@ namespace SokuLauncher.UpdateCenter
 
         public Task FetchSourceListTask { get; private set; }
 
+        public Func<string, MessageBoxButton, MessageBoxImage, MessageBoxResult> ShowMessage { get; set; } =
+            (text, button, icon) => MessageBox.Show(text, LanguageService.GetString("UpdateManager-MessageBox-Title"), button, icon);
+
         public ConfigUtil CurrentConfigUtil { get; set; }
         public ModManager CurrentModManager { get; set; }
         public Updater CurrentUpdater { get; set; }
@@ -133,9 +136,8 @@ namespace SokuLauncher.UpdateCenter
                     };
                     while (source.ModuleSummaries.Count > source.Modules.Count)
                     {
-                        var result = MessageBox.Show(
+                        var result = ShowMessage(
                             string.Format(LanguageService.GetString("UpdateManager-MessageBox-RetryGetModInfo"), source.ModuleSummaries.Count - source.Modules.Count), 
-                            LanguageService.GetString("UpdateManager-MessageBox-Title"), 
                             MessageBoxButton.YesNo, 
                             MessageBoxImage.Error);
 
@@ -181,7 +183,7 @@ namespace SokuLauncher.UpdateCenter
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, LanguageService.GetString("UpdateManager-MessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                ShowMessage(ex.Message, MessageBoxButton.OK, MessageBoxImage.Error);
                 return null;
             }
         }
@@ -262,8 +264,8 @@ namespace SokuLauncher.UpdateCenter
                     var selectedUpdates = updateSelectionWindow.UpdateSelectorNodeList.Where(x => x.Selected).Select(x => updateFileInfoList.First(updateFile => updateFile.Name == x.Name)).ToList();
                     if (selectedUpdates.Count > 0)
                     {
-                        await ExecuteUpdates(selectedUpdates, isShowUpdating, complatedMessage);
-                        return true;
+                        var results = await ExecuteUpdates(selectedUpdates, isShowUpdating, complatedMessage);
+                        return results.Any(x => x.Success);
                     }
                     else
                     {
@@ -295,11 +297,13 @@ namespace SokuLauncher.UpdateCenter
             }
         }
 
-        public async Task ExecuteUpdates(List<UpdateFileInfoModel> selectedUpdates, bool isShowUpdating, string complatedMessage)
+        public async Task<List<UpdateResultModel>> ExecuteUpdates(List<UpdateFileInfoModel> selectedUpdates, bool isShowUpdating, string complatedMessage)
         {
+            var results = new List<UpdateResultModel>();
+            UpdateSokuLauncherFilePath = null;
             CancellationTokenSource cancellationTokenSource = new CancellationTokenSource();
 
-            UpdatingWindow updatingWindow = new UpdatingWindow
+            UpdatingWindow updatingWindow = !isShowUpdating ? null : new UpdatingWindow
             {
                 UpdateManager = this,
                 CancellationTokenSource = cancellationTokenSource
@@ -309,33 +313,25 @@ namespace SokuLauncher.UpdateCenter
             {
                 try
                 {
-                    foreach (var updateFileInfo in selectedUpdates)
-                    {
-                        cancellationTokenSource.Token.ThrowIfCancellationRequested();
-
-                        await CurrentUpdater.DownloadAndExtractFile(updateFileInfo, cancellationTokenSource.Token);
-
-                        cancellationTokenSource.Token.ThrowIfCancellationRequested();
-
-                        if (updateFileInfo.Name == "SokuLauncher")
-                        {
-                            File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "replace.txt"), Static.SelfFileName);
-                            File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "args.txt"), string.Join(" ", Static.StartupArgs));
-                            File.Move(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, updateFileInfo.FileName), Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "Updater.exe"));
-                            UpdateSokuLauncherFilePath = Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "Updater.exe");
-                        }
-                        else
-                        {
-                            CurrentUpdater.CopyAndReplaceFile(updateFileInfo);
-                        }
-                    }
+                    results = await CurrentUpdater.ExecuteUpdates(selectedUpdates, cancellationTokenSource.Token, InstallUpdate);
+                    // closing the window below also cancels the token
+                    bool cancelled = cancellationTokenSource.IsCancellationRequested;
 
                     if (isShowUpdating)
                     {
                         updatingWindow.Dispatcher.Invoke(() => updatingWindow.Close());
                     }
 
-                    if (UpdateSokuLauncherFilePath != null)
+                    var failed = results.Where(x => !x.Success).ToList();
+                    if (failed.Count > 0)
+                    {
+                        ShowMessage(
+                            LanguageService.GetString("UpdateManager-ExecuteUpdates-Failed") + "\n\n" + string.Join("\n", failed.Select(x => $"{x.Name}: {x.Message}")),
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    }
+
+                    if (!cancelled && UpdateSokuLauncherFilePath != null)
                     {
                         var processInfo = new ProcessStartInfo
                         {
@@ -352,15 +348,14 @@ namespace SokuLauncher.UpdateCenter
                         }
                         catch (Exception ex)
                         {
-                            MessageBox.Show(ex.Message);
+                            ShowMessage(ex.Message, MessageBoxButton.OK, MessageBoxImage.Error);
                             Directory.SetCurrentDirectory(Static.SelfFileDir);
                         }
                     }
-                    if (complatedMessage != null)
+                    if (!cancelled && failed.Count == 0 && complatedMessage != null)
                     {
-                        MessageBox.Show(
+                        ShowMessage(
                             complatedMessage,
-                            LanguageService.GetString("UpdateManager-MessageBox-Title"),
                             MessageBoxButton.OK,
                             MessageBoxImage.Information);
                     }
@@ -370,7 +365,7 @@ namespace SokuLauncher.UpdateCenter
                 {
                     if (!cancellationTokenSource.IsCancellationRequested)
                     {
-                        MessageBox.Show(ex.Message, LanguageService.GetString("UpdateManager-MessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        ShowMessage(ex.Message, MessageBoxButton.OK, MessageBoxImage.Error);
 
                         if (isShowUpdating)
                         {
@@ -386,8 +381,23 @@ namespace SokuLauncher.UpdateCenter
             }
 
             await updateTask;
+            return results;
         }
 
+        private void InstallUpdate(UpdateFileInfoModel updateFileInfo)
+        {
+            if (updateFileInfo.Name == "SokuLauncher")
+            {
+                File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "replace.txt"), Static.SelfFileName);
+                File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "args.txt"), string.Join(" ", Static.StartupArgs));
+                File.Move(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, updateFileInfo.FileName), Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "Updater.exe"));
+                UpdateSokuLauncherFilePath = Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "Updater.exe");
+            }
+            else
+            {
+                CurrentUpdater.CopyAndReplaceFile(updateFileInfo);
+            }
+        }
 
         public async Task UpdateFromFile(string modPackagePath)
         {
@@ -419,9 +429,8 @@ namespace SokuLauncher.UpdateCenter
 
                 if (updateFileInfoList.Any(x => x.Installed == false))
                 {
-                    if (MessageBox.Show(
+                    if (ShowMessage(
                             LanguageService.GetString("UpdateManager-NewModInstalled"),
-                            LanguageService.GetString("UpdateManager-MessageBox-Title"),
                             MessageBoxButton.YesNo,
                             MessageBoxImage.Question) == MessageBoxResult.Yes)
                     {
@@ -435,7 +444,7 @@ namespace SokuLauncher.UpdateCenter
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, LanguageService.GetString("UpdateManager-MessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                ShowMessage(ex.Message, MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -449,9 +458,8 @@ namespace SokuLauncher.UpdateCenter
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
+                ShowMessage(
                     LanguageService.GetString("UpdateManager-GetAvailableUpdateList-ParsingVersionInfoFailed") + $": {ex}",
-                    LanguageService.GetString("UpdateManager-MessageBox-Title"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
                 return null;

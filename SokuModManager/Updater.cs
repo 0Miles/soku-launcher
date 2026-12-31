@@ -92,20 +92,27 @@ namespace SokuModManager
             Directory.CreateDirectory(sokuModUpdateTempDirPath);
         }
 
-        public async Task<List<UpdateResultModel>> ExecuteUpdates(List<UpdateFileInfoModel> selectedUpdates)
+        public async Task<List<UpdateResultModel>> ExecuteUpdates(List<UpdateFileInfoModel> selectedUpdates, CancellationToken? cancellationToken = null, Action<UpdateFileInfoModel> install = null)
         {
             var results = new List<UpdateResultModel>();
             foreach (var updateFileInfo in selectedUpdates)
             {
+                if (cancellationToken?.IsCancellationRequested == true) break;
+
                 try
                 {
-                    await DownloadAndExtractFile(updateFileInfo);
-                    CopyAndReplaceFile(updateFileInfo);
+                    await DownloadAndExtractFile(updateFileInfo, cancellationToken);
+                    cancellationToken?.ThrowIfCancellationRequested();
+                    (install ?? CopyAndReplaceFile)(updateFileInfo);
                     results.Add(new UpdateResultModel
                     {
                         Name = updateFileInfo.Name,
                         Success = true
                     });
+                }
+                catch (OperationCanceledException) when (cancellationToken?.IsCancellationRequested == true)
+                {
+                    break;
                 }
                 catch (Exception ex)
                 {
@@ -243,6 +250,8 @@ namespace SokuModManager
                 List<string> downloadLinks;
                 string updateFileDir;
 
+                Exception lastError = null;
+
                 if (updateFileInfo.FromLocalArchive)
                 {
                     string localArchiveName = Path.GetFileNameWithoutExtension(updateFileInfo.LocalArchiveUri);
@@ -255,7 +264,7 @@ namespace SokuModManager
                 }
                 else
                 {
-                    if (updateFileInfo.DownloadLinks == null || updateFileInfo.DownloadLinks.Count == 0) throw new Exception($"{updateFileInfo.Name} no download link");
+                    if (updateFileInfo.DownloadLinks == null || updateFileInfo.DownloadLinks.Count == 0) throw new Exception("No download link");
                     downloadLinks = updateFileInfo.DownloadLinks.Select(x => x.Url).ToList();
                     updateFileDir = Path.Combine(sokuModUpdateTempDirPath, updateFileInfo.Name);
                     if (Directory.Exists(updateFileDir))
@@ -340,6 +349,7 @@ namespace SokuModManager
                     catch (Exception ex)
                     {
                         Logger.LogError(string.Format("Failed to download {0}", downloadLink), ex);
+                        lastError = ex;
                         continue;
                     }
 
@@ -355,8 +365,11 @@ namespace SokuModManager
                         ZipFile.ExtractToDirectory(downloadToTempFilePath, updateFileDir);
                         File.Delete(downloadToTempFilePath);
                     }
-                    break;
+                    return;
                 }
+
+                // the innermost message names the actual cause, e.g. a host that cannot be resolved
+                throw new Exception(lastError.GetBaseException().Message, lastError);
             }
             catch (Exception ex)
             {
@@ -389,6 +402,11 @@ namespace SokuModManager
                 updateWorkingDir = Path.GetFullPath(Path.Combine(updateFileDir, updateFileInfo.UpdateWorkingDir));
             }
 
+            if (string.IsNullOrWhiteSpace(updateFileInfo.FileName) || !File.Exists(Path.Combine(updateWorkingDir, updateFileInfo.FileName)))
+            {
+                throw new FileNotFoundException($"'{updateFileInfo.FileName}' not found in the package");
+            }
+
             // backup config files
             if (updateFileInfo.ConfigFiles != null)
             {
@@ -407,27 +425,17 @@ namespace SokuModManager
             }
 
             // replace main file
-            if (!string.IsNullOrWhiteSpace(updateFileInfo.FileName))
+            string newVersionFileName = Path.Combine(updateWorkingDir, updateFileInfo.FileName);
+            if (!string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) && updateFileInfo.FileName.ToLower() != Path.GetFileName(updateFileInfo.LocalFileName)?.ToLower())
             {
-                string newVersionFileName = Path.Combine(updateWorkingDir, updateFileInfo.FileName);
-                if (File.Exists(newVersionFileName))
-                {
-                    if (!string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) && updateFileInfo.FileName.ToLower() != Path.GetFileName(updateFileInfo.LocalFileName)?.ToLower())
-                    {
-                        File.Copy(newVersionFileName, Path.Combine(updateWorkingDir, Path.GetFileName(updateFileInfo.LocalFileName)), true);
-                        File.Delete(newVersionFileName);
-                    }
-                    CopyDirectory(updateWorkingDir, updateFileInfo.LocalFileDir);
-
-                    // The mod was wanted again, saving must not delete the new files.
-                    string mainFileName = string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) ? updateFileInfo.FileName : updateFileInfo.LocalFileName;
-                    ModManager.RemoveModToBeDeleted(Path.Combine(updateFileInfo.LocalFileDir, mainFileName));
-                }
-                else
-                {
-                    Logger.LogInformation("Can not copy file:" + updateFileInfo.FileName);
-                }
+                File.Copy(newVersionFileName, Path.Combine(updateWorkingDir, Path.GetFileName(updateFileInfo.LocalFileName)), true);
+                File.Delete(newVersionFileName);
             }
+            CopyDirectory(updateWorkingDir, updateFileInfo.LocalFileDir);
+
+            // The mod was wanted again, saving must not delete the new files.
+            string installedFileName = string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) ? updateFileInfo.FileName : updateFileInfo.LocalFileName;
+            ModManager.RemoveModToBeDeleted(Path.Combine(updateFileInfo.LocalFileDir, installedFileName));
 
             Directory.Delete(updateWorkingDir, true);
         }
