@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -190,6 +191,28 @@ namespace SokuLauncher.Tests
 
             Assert.IsTrue(result.Success, result.Message);
             Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Update_CancelledWhileTheServerStalls_StopsAtOnce(bool headersArrive)
+        {
+            AddInstalledMod();
+            string stalled = server.AddStalled("a.zip", headersArrive);
+            string good = server.Add("b.zip", LoopbackServer.Zip(("M/M.dll", "NEW")));
+            var updater = new Updater(game.Path);
+            using (var cancellation = new CancellationTokenSource())
+            {
+                server.RequestReceived += () => cancellation.CancelAfter(500);
+
+                var update = updater.ExecuteUpdates(updater.GetUpdateFileInfosFromSource(Source("M", ("gitee", stalled), ("github", good))), cancellation.Token);
+
+                Assert.AreSame(update, await Task.WhenAny(update, Task.Delay(5000)), "still waiting for the server");
+                Assert.IsEmpty(await update);
+            }
+            CollectionAssert.AreEqual(new[] { "/a.zip" }, server.Requests.ToArray());
+            Assert.AreEqual("OLD", game.Read("modules/M/M.dll"));
         }
 
         [TestMethod]

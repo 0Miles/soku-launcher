@@ -250,6 +250,7 @@ namespace SokuModManager
 
         public async Task DownloadAndExtractFile(UpdateFileInfoModel updateFileInfo, CancellationToken? cancellationToken = null)
         {
+            var token = cancellationToken ?? CancellationToken.None;
             try
             {
                 List<string> downloadLinks;
@@ -281,7 +282,7 @@ namespace SokuModManager
                         DeleteDirectory(updateFileDir);
                         Directory.CreateDirectory(updateFileDir);
 
-                        string downloadToTempFilePath = await DownloadToDirectory(downloadLink, updateFileDir, updateFileInfo.Name, cancellationToken);
+                        string downloadToTempFilePath = await DownloadToDirectory(downloadLink, updateFileDir, updateFileInfo.Name, token);
 
                         if (updateFileInfo.Compressed)
                         {
@@ -297,6 +298,7 @@ namespace SokuModManager
                     }
                     catch (Exception ex)
                     {
+                        if (token.IsCancellationRequested) throw new OperationCanceledException(token);
                         Logger.LogError(string.Format("Failed to download {0}", downloadLink), ex);
                         lastError = ex;
                     }
@@ -313,7 +315,7 @@ namespace SokuModManager
             }
         }
 
-        private async Task<string> DownloadToDirectory(string downloadLink, string directoryPath, string target, CancellationToken? cancellationToken)
+        private async Task<string> DownloadToDirectory(string downloadLink, string directoryPath, string target, CancellationToken token)
         {
             Uri uri = new Uri(downloadLink);
             string filePath = Path.Combine(directoryPath, Path.GetFileName(uri.LocalPath));
@@ -325,7 +327,9 @@ namespace SokuModManager
             }
 
             using (HttpClient client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
-            using (HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead))
+            using (HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token))
+            // a read that waits for the server ignores the token, only closing the response ends it
+            using (token.Register(response.Dispose))
             {
                 response.EnsureSuccessStatusCode();
 
@@ -340,7 +344,7 @@ namespace SokuModManager
 
                     while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
                     {
-                        cancellationToken?.ThrowIfCancellationRequested();
+                        token.ThrowIfCancellationRequested();
                         await fileStream.WriteAsync(buffer, 0, bytesRead);
                         downloadedBytes += bytesRead;
 
