@@ -25,6 +25,11 @@ namespace SokuLauncher.UpdateCenter
                 }
             }
 
+            if (File.Exists(launcherPath))
+            {
+                // read-only and hidden files cannot be overwritten
+                File.SetAttributes(launcherPath, FileAttributes.Normal);
+            }
             File.Copy(newFilePath, launcherPath, true);
         }
 

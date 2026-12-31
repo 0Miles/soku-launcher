@@ -208,6 +208,25 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        [DataRow(FileAttributes.ReadOnly)]
+        [DataRow(FileAttributes.Hidden)]
+        public void Replace_ReadOnlyOrHiddenLauncher_IsReplacedWithoutElevation(FileAttributes attribute)
+        {
+            string launcher = CreateLauncher();
+            File.SetAttributes(launcher, attribute);
+            try
+            {
+                SelfUpdate.Replace(game.Write("Updater.exe", "new"), launcher, MustNotElevate);
+
+                Assert.AreEqual("new", File.ReadAllText(launcher));
+            }
+            finally
+            {
+                File.SetAttributes(launcher, FileAttributes.Normal);
+            }
+        }
+
+        [TestMethod]
         [DataRow(true, "new")]
         [DataRow(false, "old")]
         public void Replace_WritingIsDenied_AsksForAdministratorRights(bool accepted, string expected)
