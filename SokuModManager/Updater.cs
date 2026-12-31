@@ -101,7 +101,8 @@ namespace SokuModManager
         public async Task<List<UpdateResultModel>> ExecuteUpdates(List<UpdateFileInfoModel> selectedUpdates, CancellationToken? cancellationToken = null, Action<UpdateFileInfoModel> install = null)
         {
             var results = new List<UpdateResultModel>();
-            foreach (var updateFileInfo in selectedUpdates)
+            // The launcher goes last: a mod that uses the same temporary folder could replace the prepared launcher.
+            foreach (var updateFileInfo in selectedUpdates.OrderBy(x => x.IsSelfUpdate))
             {
                 if (cancellationToken?.IsCancellationRequested == true) break;
 

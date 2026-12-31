@@ -430,7 +430,7 @@ namespace SokuLauncher.UpdateCenter
 
         private void InstallUpdate(UpdateFileInfoModel updateFileInfo)
         {
-            if (updateFileInfo.Name == "SokuLauncher")
+            if (updateFileInfo.IsSelfUpdate)
             {
                 File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "replace.txt"), Static.SelfFileName);
                 File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "args.txt"), SelfUpdate.JoinArguments(Static.StartupArgs));
@@ -524,6 +524,7 @@ namespace SokuLauncher.UpdateCenter
                 updateFileInfo.LocalFileName = Static.SelfFileName;
                 updateFileInfo.Icon = "%resources%/icon.ico";
                 updateFileInfo.Installed = true;
+                updateFileInfo.IsSelfUpdate = true;
 
                 Version currentVersion = GetCurrentVersion(updateFileInfo.LocalFileName);
                 updateFileInfo.LocalFileVersion = currentVersion.ToString();

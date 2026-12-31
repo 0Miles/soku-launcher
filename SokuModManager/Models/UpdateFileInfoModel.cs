@@ -1,4 +1,5 @@
-﻿using SokuModManager.Models.Source;
+﻿using Newtonsoft.Json;
+using SokuModManager.Models.Source;
 using System.Collections.Generic;
 
 namespace SokuModManager.Models
@@ -18,6 +19,10 @@ namespace SokuModManager.Models
         public string UpdateWorkingDir { get; set; }
         public bool FromLocalArchive { get; set; }
         public string LocalArchiveUri { get; set; }
+
+        // only set by the launcher itself: a package or source must not be able to replace the launcher
+        [JsonIgnore]
+        public bool IsSelfUpdate { get; set; }
 
         // mod desc
         public string Icon { get; set; }

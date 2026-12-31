@@ -86,5 +86,39 @@ namespace SokuLauncher.Tests
             Assert.AreEqual(Static.SelfFileName, File.ReadAllText(StagingFile("replace.txt")));
             CollectionAssert.AreEqual(args, ParseArguments(File.ReadAllText(StagingFile("args.txt"))));
         }
+
+        [TestMethod]
+        public async Task ModNamedLikeTheLauncher_IsInstalledAsAMod()
+        {
+            string zip = game.Write("a.zip", LoopbackServer.Zip(
+                ("SokuLauncher/version.json", "{\"Name\":\"SokuLauncher\",\"FileName\":\"x.dll\",\"IsSelfUpdate\":true}"),
+                ("SokuLauncher/x.dll", "MOD")));
+            var manager = await CreateUpdateManager();
+
+            var result = (await manager.ExecuteUpdates(manager.CurrentUpdater.GetUpdateFileInfosFromZip(zip), false, null)).Single();
+
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.AreEqual("MOD", game.Read("modules/SokuLauncher/x.dll"));
+        }
+
+        [TestMethod]
+        public async Task SelfUpdate_IsPreparedAfterTheMods()
+        {
+            // folder names ignore case, so both use the same temporary folder
+            UpdateFileInfoModel Item(string name, string content) => new UpdateFileInfoModel
+            {
+                Name = name,
+                DownloadLinks = new List<SourceModuleVersionDownloadLinkModel>
+                {
+                    new SourceModuleVersionDownloadLinkModel { Url = server.Add(content + "/SokuLauncher.exe", Encoding.UTF8.GetBytes(content)) }
+                }
+            };
+            var launcher = Item("SokuLauncher", "launcher");
+            launcher.IsSelfUpdate = true;
+
+            await new Updater(game.Path).ExecuteUpdates(new List<UpdateFileInfoModel> { launcher, Item("sokulauncher", "mod") }, null, x => { });
+
+            Assert.AreEqual("launcher", File.ReadAllText(StagingFile("SokuLauncher.exe")));
+        }
     }
 }
