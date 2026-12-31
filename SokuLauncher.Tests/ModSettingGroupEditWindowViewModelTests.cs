@@ -35,5 +35,16 @@ namespace SokuLauncher.Tests
             viewModel.SetIniSettings("giuroll", edited);
             Assert.AreEqual("new", viewModel.GetIniSettings("giuroll").Single().Value);
         }
+
+        [TestMethod]
+        public void IniSettings_AreFoundAgain_ForANameWithCapitalLetters()
+        {
+            var viewModel = new ModSettingGroupEditWindowViewModel();
+
+            viewModel.SetIniSettings("Giuroll", new List<IniSettingModel> { new IniSettingModel { Key = "k" } });
+
+            Assert.AreEqual("k", viewModel.GetIniSettings("Giuroll").Single().Key);
+            Assert.AreEqual("giuroll", viewModel.IniSettingsOverride.Keys.Single());
+        }
     }
 }

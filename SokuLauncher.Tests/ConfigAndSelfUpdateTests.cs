@@ -6,6 +6,7 @@ using SokuLauncher.Shared.Utils;
 using SokuLauncher.Tests.Support;
 using SokuLauncher.UpdateCenter;
 using SokuModManager;
+using SokuModManager.Models.Mod;
 using SokuModManager.Models.Source;
 using System.Collections.Generic;
 using System.IO;
@@ -21,6 +22,7 @@ namespace SokuLauncher.Tests
         // ConfigUtil always uses the folder of the running exe, which is the test output folder here.
         private readonly string configPath = Path.Combine(Static.SelfFileDir, "SokuLauncher.json");
         private readonly string corruptBackupPath = Path.Combine(Static.SelfFileDir, "SokuLauncher.json.corrupt.bak");
+        private readonly string backupPath = Path.Combine(Static.SelfFileDir, "SokuLauncher.json.bak");
         private GameDir game;
 
         [TestInitialize] public void Setup() { game = new GameDir(); }
@@ -30,6 +32,7 @@ namespace SokuLauncher.Tests
         {
             File.Delete(configPath);
             File.Delete(corruptBackupPath);
+            File.Delete(backupPath);
             game.Dispose();
         }
 
@@ -92,6 +95,103 @@ namespace SokuLauncher.Tests
             new ConfigUtil().ReadConfig();
 
             Assert.IsFalse(File.Exists(corruptBackupPath));
+        }
+
+        // "enable_f62=off, delay=3"
+        private static string Show(IEnumerable<IniSettingModel> settings)
+        {
+            return string.Join(", ", settings.Select(x => $"{x.Key}={x.Value}"));
+        }
+
+        private string WriteConfigWithMixedCaseIniSettings()
+        {
+            object Setting(string key, string value) => new { FileName = "giuroll.ini", Section = "S", Key = key, Value = value, Enabled = true };
+            string json = JsonConvert.SerializeObject(new
+            {
+                SokuDirPath = game.Path,
+                SokuFileName = "th123.exe",
+                SokuModSettingGroups = new[]
+                {
+                    new
+                    {
+                        Id = "1",
+                        IniSettingsOverride = new Dictionary<string, object[]>
+                        {
+                            ["Giuroll"] = new[] { Setting("ENABLE_F62", "on"), Setting("delay", "3") },
+                            ["giuroll"] = new[] { Setting("enable_f62", "off") },
+                            ["SokuLobbiesMod"] = new[] { Setting("k", "v") },
+                            ["Empty"] = null
+                        }
+                    }
+                }
+            });
+            File.WriteAllText(configPath, json);
+            return json;
+        }
+
+        private static void AssertMerged(ConfigUtil util)
+        {
+            var settings = util.Config.SokuModSettingGroups.Single().IniSettingsOverride;
+            CollectionAssert.AreEquivalent(new[] { "giuroll", "sokulobbiesmod", "empty" }, settings.Keys);
+            Assert.AreEqual("enable_f62=off, delay=3", Show(settings["giuroll"]));
+            Assert.AreEqual("k=v", Show(settings["sokulobbiesmod"]));
+        }
+
+        [TestMethod]
+        public void ReadConfig_MixedCaseIniSettings_AreMergedOnceAndBackedUp()
+        {
+            string original = WriteConfigWithMixedCaseIniSettings();
+
+            var util = new ConfigUtil();
+            util.ReadConfig();
+            AssertMerged(util);
+            Assert.AreEqual(original, File.ReadAllText(backupPath));
+
+            string saved = File.ReadAllText(configPath);
+            Assert.AreNotEqual(original, saved);
+            File.Delete(backupPath);
+            var second = new ConfigUtil();
+            second.ReadConfig();
+            AssertMerged(second);
+            Assert.IsFalse(File.Exists(backupPath), "merged again");
+            Assert.AreEqual(saved, File.ReadAllText(configPath));
+        }
+
+        [TestMethod]
+        public void ReadConfig_MixedCaseIniSettings_KeepsTheFirstBackup()
+        {
+            WriteConfigWithMixedCaseIniSettings();
+            File.WriteAllText(backupPath, "first");
+
+            var util = new ConfigUtil();
+            util.ReadConfig();
+
+            AssertMerged(util);
+            Assert.AreEqual("first", File.ReadAllText(backupPath));
+        }
+
+        [TestMethod]
+        [DataRow(false, DisplayName = "file cannot be replaced")]
+        [DataRow(true, DisplayName = "neither backup nor log.txt can be written")]
+        public void ReadConfig_MixedCaseIniSettings_AreUsedWhenTheyCannotBeSaved(bool noBackup)
+        {
+            string original = WriteConfigWithMixedCaseIniSettings();
+            Directory.CreateDirectory(game.Combine("log.txt"));
+            if (noBackup)
+            {
+                Directory.CreateDirectory(backupPath);
+                Directory.SetCurrentDirectory(game.Path);
+            }
+
+            var util = new ConfigUtil();
+            try
+            {
+                using (File.Open(configPath, FileMode.Open, FileAccess.Read, FileShare.Read)) util.ReadConfig();
+            }
+            finally { if (noBackup) Directory.Delete(backupPath); }
+
+            AssertMerged(util);
+            Assert.AreEqual(original, File.ReadAllText(configPath));
         }
 
         [TestMethod]

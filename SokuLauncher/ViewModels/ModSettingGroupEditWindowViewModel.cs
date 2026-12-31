@@ -49,7 +49,7 @@ namespace SokuLauncher.ViewModels
         public List<IniSettingModel> GetIniSettings(string modName)
         {
             List<IniSettingModel> iniSettings = null;
-            IniSettingsOverride?.TryGetValue(modName.ToLower(), out iniSettings);
+            IniSettingsOverride?.TryGetValue(modName.ToLowerInvariant(), out iniSettings);
             // A copy, so that the edit window can be cancelled.
             return Static.DeepCopy(iniSettings) ?? new List<IniSettingModel>();
         }
@@ -60,7 +60,7 @@ namespace SokuLauncher.ViewModels
             {
                 IniSettingsOverride = new Dictionary<string, List<IniSettingModel>>();
             }
-            IniSettingsOverride[modName] = iniSettings;
+            IniSettingsOverride[modName.ToLowerInvariant()] = iniSettings;
         }
 
         private ObservableCollection<ModSettingInfoModel> _FilteredModSettingInfoList;
