@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace SokuLauncher.Tests.Support
+{
+    /// <summary>Minimal HTTP/1.1 server on 127.0.0.1. Raw sockets, so Content-Length can be left out.</summary>
+    public sealed class LoopbackServer : IDisposable
+    {
+        private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+        private readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]>();
+        private readonly HashSet<string> withoutLength = new HashSet<string>();
+
+        public ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
+        public string Url { get; }
+
+        public LoopbackServer()
+        {
+            listener.Start();
+            Url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
+            _ = AcceptLoop();
+        }
+
+        /// <summary>Paths that were not added answer 404. Add everything before the first request.</summary>
+        public string Add(string path, byte[] body, bool contentLength = true)
+        {
+            files["/" + path] = body;
+            if (!contentLength) withoutLength.Add("/" + path);
+            return Url + path;
+        }
+
+        public static byte[] Zip(params (string Name, string Content)[] entries)
+        {
+            using (var stream = new MemoryStream())
+            {
+                using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+                {
+                    foreach (var entry in entries)
+                    {
+                        using (var writer = new StreamWriter(zip.CreateEntry(entry.Name).Open())) writer.Write(entry.Content);
+                    }
+                }
+                return stream.ToArray();
+            }
+        }
+
+        private async Task AcceptLoop()
+        {
+            while (true)
+            {
+                TcpClient client;
+                try { client = await listener.AcceptTcpClientAsync().ConfigureAwait(false); }
+                catch (ObjectDisposedException) { return; }
+                catch (SocketException) { return; }
+                catch (InvalidOperationException) { return; }
+                _ = Task.Run(() => Answer(client));
+            }
+        }
+
+        private void Answer(TcpClient client)
+        {
+            using (client)
+            {
+                var stream = client.GetStream();
+                var reader = new StreamReader(stream);
+                string path = (reader.ReadLine() ?? "GET / ").Split(' ')[1];
+                while (!string.IsNullOrEmpty(reader.ReadLine())) { }
+                Requests.Enqueue(path);
+
+                bool found = files.TryGetValue(path, out byte[] body);
+                if (!found) body = new byte[0];
+                string head = (found ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 404 Not Found\r\n")
+                    + (withoutLength.Contains(path) ? "" : $"Content-Length: {body.Length}\r\n")
+                    + "Connection: close\r\n\r\n";
+                byte[] headBytes = Encoding.ASCII.GetBytes(head);
+                stream.Write(headBytes, 0, headBytes.Length);
+                stream.Write(body, 0, body.Length);
+            }
+        }
+
+        public void Dispose() { listener.Stop(); }
+    }
+}

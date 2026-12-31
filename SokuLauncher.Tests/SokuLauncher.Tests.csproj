@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>7.3</LangVersion>
+    <IsPackable>false</IsPackable>
+    <!-- Builds a self-running test exe, so Assembly.GetEntryAssembly() is not null. -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SokuModManager\SokuModManager.csproj" />
+    <ProjectReference Include="..\SokuLauncher.Shared\SokuLauncher.Shared.csproj" />
+    <ProjectReference Include="..\SokuLauncher.UpdateCenter\SokuLauncher.UpdateCenter.csproj" />
+  </ItemGroup>
+
+</Project>
