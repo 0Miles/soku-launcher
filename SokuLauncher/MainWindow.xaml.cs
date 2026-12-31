@@ -181,8 +181,6 @@ namespace SokuLauncher
                                 false
                             );
                         }
-                        ViewModel.ModManager.Refresh();
-                        ViewModel.ModManager.LoadSWRSToysSetting();
 
                         ViewModel.UpdateManager.DownloadProgressChanged -= DownloadProgressChanged;
                         ViewModel.UpdateManager.StatusChanged -= StatusChanged;
@@ -460,8 +458,18 @@ namespace SokuLauncher
         {
             ViewModel.UpdateManager.CancelCheckForUpdates();
             var menuItem = (MenuItem)sender;
-            var modSettingGroupId = (string)menuItem.Tag;
+            try
+            {
+                EditModSettingGroup((string)menuItem.Tag);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
 
+        private void EditModSettingGroup(string modSettingGroupId)
+        {
             ModManager configModManager = new ModManager(ViewModel.ConfigUtil.SokuDirFullPath);
             configModManager.Refresh();
             configModManager.LoadSWRSToysSetting();
@@ -616,6 +624,18 @@ namespace SokuLauncher
         }
 
         private async void DownloadButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await DownloadInstallableMods();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async Task DownloadInstallableMods()
         {
             ViewModel.UpdateManager.CancelCheckForUpdates();
             UpdatingWindow updatingWindow = new UpdatingWindow

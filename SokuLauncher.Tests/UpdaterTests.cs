@@ -4,6 +4,7 @@ using SokuModManager;
 using SokuModManager.Models;
 using SokuModManager.Models.Source;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -102,6 +103,20 @@ namespace SokuLauncher.Tests
 
             Assert.IsTrue(result.Success, result.Message);
             Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+        }
+
+        [TestMethod]
+        [DataRow("ModLoaderSettings.json", "{\"modules\":")]
+        [DataRow("SWRSToys.ini", null)]
+        public void GetUpdateFileInfosFromSource_SettingsNotReadable_StillFindsTheMods(string fileName, string content)
+        {
+            AddInstalledMod();
+            string file = game.Write(fileName, content ?? "[Module]\r\n");
+
+            using (content == null ? new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None) : null)
+            {
+                Assert.IsTrue(new Updater(game.Path).GetUpdateFileInfosFromSource(Source("M")).Single().Installed);
+            }
         }
 
         // Intentional: any difference in the version text is offered, including older versions.

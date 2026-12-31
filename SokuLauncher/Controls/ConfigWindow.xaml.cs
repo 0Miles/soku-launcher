@@ -104,7 +104,14 @@ namespace SokuLauncher.Controls
                     ViewModel.SokuFileName = selectedFileName;
                     GetSokuFileIcon();
 
-                    ViewModel.ModManager.ChangeSokuDir(Path.GetFullPath(Path.Combine(Static.SelfFileDir, ViewModel.SokuDirPath)));
+                    try
+                    {
+                        ViewModel.ModManager.ChangeSokuDir(Path.GetFullPath(Path.Combine(Static.SelfFileDir, ViewModel.SokuDirPath)));
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
                     ViewModel.UpdateModsPathInfo();
                     ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(
                         ViewModel.ModManager.ModInfoList
@@ -134,6 +141,11 @@ namespace SokuLauncher.Controls
         {
             try
             {
+                if (!ViewModel.ModManager.IsLoaded)
+                {
+                    throw new Exception(LanguageService.GetString("ConfigWindow-ModSettingsNotRead"));
+                }
+
                 bool hasModToBeDeleted = ViewModel.ModManager.ToBeDeletedDirList.Count > 0;
                 if (hasModToBeDeleted && !ConfirmDelete())
                 {
@@ -975,6 +987,19 @@ namespace SokuLauncher.Controls
         private async void ConfigModListUserControl_DownloadButtonClick(object arg1, RoutedEventArgs arg2)
         {
             installingMod = true;
+            try
+            {
+                await DownloadInstallableMods();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            installingMod = false;
+        }
+
+        private async Task DownloadInstallableMods()
+        {
             ConfigUtil configUtil = new ConfigUtil
             {
                 Config = new ConfigModel
@@ -1062,7 +1087,6 @@ namespace SokuLauncher.Controls
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
-            installingMod = false;
         }
 
         private async Task InsatllModFromFile(string filename)

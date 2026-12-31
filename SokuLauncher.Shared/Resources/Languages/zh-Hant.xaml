@@ -117,6 +117,7 @@
     <system:String x:Key="ConfigWindow-DeleteFailed">刪除失敗</system:String>
     <system:String x:Key="ConfigWindow-DeleteFailed-Hint">部分檔案可能已經被刪除。請先關閉遊戲再重試。</system:String>
     <system:String x:Key="ConfigWindow-SaveConfigFailed">儲存設定失敗</system:String>
+    <system:String x:Key="ConfigWindow-ModSettingsNotRead">模組設定沒有完整讀取，因此沒有儲存任何內容。請關閉此視窗後重新開啟。</system:String>
     <system:String x:Key="ConfigWindow-ImageAndVideoFilter">圖片 (*.png,*.jpg,*.jpeg,*.gif,*.bmp)|*.jpg;*.jpeg;*.png;*.gif;*.bmp|影片 (*.mp4,*.avi,*.wmv)|*.mp4;*.avi;*.wmv</system:String>
     <system:String x:Key="ConfigWindow-OriginImageNotFound">原始圖片遺失</system:String>
     <system:String x:Key="ConfigWindow-CheckFouUpdatesNow">檢查更新</system:String>

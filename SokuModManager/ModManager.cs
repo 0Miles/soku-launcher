@@ -18,6 +18,9 @@ namespace SokuModManager
 
         public List<ModInfoModel> ModInfoList { get; private set; } = new List<ModInfoModel>();
 
+        // False while ModInfoList may be incomplete because reading failed.
+        public bool IsLoaded { get; private set; }
+
         public List<string> ToBeDeletedDirList { get; private set; } = new List<string>();
 
         public string DefaultModsDir { get; private set; }
@@ -141,6 +144,7 @@ namespace SokuModManager
 
         public void Refresh()
         {
+            IsLoaded = false;
             ModInfoList.Clear();
             ToBeDeletedDirList.Clear();
 
@@ -168,15 +172,16 @@ namespace SokuModManager
 
         public void LoadSWRSToysSetting()
         {
+            IsLoaded = true;
             string modLoaderSettingsPath = Path.Combine(SokuDirFullPath, "ModLoaderSettings.json");
             if (File.Exists(modLoaderSettingsPath))
             {
                 try
                 {
                     var json = File.ReadAllText(modLoaderSettingsPath);
-                    var modLoaderSettings = JsonConvert.DeserializeObject<ModLoaderSettingsModel>(json);
+                    var modLoaderSettings = JsonConvert.DeserializeObject<ModLoaderSettingsModel>(json) ?? throw new InvalidDataException();
 
-                    foreach (var module in modLoaderSettings?.Modules ?? new Dictionary<string, ModLoaderSettingsModuleModel>())
+                    foreach (var module in modLoaderSettings.Modules ?? new Dictionary<string, ModLoaderSettingsModuleModel>())
                     {
                         string fullPath = Path.Combine(SokuDirFullPath, module.Key.Trim().Replace('/', Path.DirectorySeparatorChar));
                         if (!File.Exists(fullPath))
@@ -213,14 +218,15 @@ namespace SokuModManager
                 catch (Exception ex)
                 {
                     Logger.LogError($"Read ModLoaderSettings.json Failed", ex);
+                    IsLoaded = false;
+                    throw new IOException($"{modLoaderSettingsPath}: {ex.Message}", ex);
                 }
             }
             else
             {
+                string iniFilePath = Path.Combine(SokuDirFullPath, "SWRSToys.ini");
                 try
                 {
-                    string iniFilePath = Path.Combine(SokuDirFullPath, "SWRSToys.ini");
-
                     if (!File.Exists(iniFilePath))
                     {
                         return;
@@ -280,6 +286,8 @@ namespace SokuModManager
                 catch (Exception ex)
                 {
                     Logger.LogError($"Read SWRSToys.ini Failed", ex);
+                    IsLoaded = false;
+                    throw new IOException($"{iniFilePath}: {ex.Message}", ex);
                 }
             }
         }
@@ -327,6 +335,9 @@ namespace SokuModManager
 
         public void SaveSWRSToysIni()
         {
+            // Mods that were not read would be written as disabled.
+            if (!IsLoaded) throw new InvalidOperationException("The mod list was not read completely");
+
             Directory.SetCurrentDirectory(SokuDirFullPath);
 
             string modLoaderSettingsPath = Path.Combine(SokuDirFullPath, "ModLoaderSettings.json");
@@ -459,6 +470,10 @@ namespace SokuModManager
 
         public void ApplyModSettingGroup(ModSettingGroupModel settingGroup)
         {
+            // The files may have been changed since the last read, for example by the config window.
+            Refresh();
+            LoadSWRSToysSetting();
+
             if (settingGroup.EnableMods != null)
             {
                 foreach (var enableMod in settingGroup.EnableMods)

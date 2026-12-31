@@ -228,7 +228,98 @@ namespace SokuLauncher.Tests
             Assert.IsEmpty(Marked());
         }
 
-        [KnownBug("one malformed mod.json aborts Refresh and the next save drops the mods after it")]
+        [TestMethod]
+        public void ApplyModSettingGroup_KeepsWhatAnotherModManagerSaved()
+        {
+            game.AddMod("A");
+            game.AddMod("B");
+            game.Write("SWRSToys.ini", "[Module]\r\nA=modules/A/A.dll\r\nB=modules/B/B.dll\r\n");
+            var mainWindow = Load();
+            var configWindow = Load();
+            configWindow.ChangeModEnabled("B", false);
+            configWindow.SaveSWRSToysIni();
+
+            mainWindow.ApplyModSettingGroup(new ModSettingGroupModel());
+
+            Assert.AreEqual("[Module]\r\nA=modules/A/A.dll\r\n;B=modules/B/B.dll\r\n", game.Read("SWRSToys.ini"));
+        }
+
+        private const string TwoModsIni = "[Module]\r\nA=modules/A/A.dll\r\nB=modules/B/B.dll\r\n";
+        private const string TwoModsJson = "{\"modules\":{\"modules/A/A.dll\":{\"enabled\":true},\"modules/B/B.dll\":{\"enabled\":true}}}";
+
+        [TestMethod]
+        [DataRow("SWRSToys.ini", null)]
+        [DataRow("ModLoaderSettings.json", TwoModsJson)]
+        public void ApplyModSettingGroup_SettingFileLocked_WritesNothing(string lockedFile, string json)
+        {
+            game.AddMod("A");
+            game.AddMod("B");
+            game.Write("modules/A/a.ini", "[S]\r\nk=old\r\n");
+            game.Write("SWRSToys.ini", TwoModsIni);
+            if (json != null) game.Write("ModLoaderSettings.json", json);
+            var manager = Load();
+
+            using (File.Open(game.Combine(lockedFile), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var ex = Assert.Throws<IOException>(() => manager.ApplyModSettingGroup(new ModSettingGroupModel
+                {
+                    EnableMods = new List<string> { "A" },
+                    IniSettingsOverride = new Dictionary<string, List<IniSettingModel>>
+                    {
+                        ["a"] = new List<IniSettingModel> { new IniSettingModel { FileName = "a.ini", Section = "S", Key = "k", Value = "new", Enabled = true } }
+                    }
+                }));
+                StringAssert.Contains(ex.Message, lockedFile);
+            }
+
+            Assert.AreEqual(TwoModsIni, game.Read("SWRSToys.ini"));
+            Assert.AreEqual("[S]\r\nk=old\r\n", game.Read("modules/A/a.ini"));
+            if (json != null) Assert.AreEqual(json, game.Read("ModLoaderSettings.json"));
+        }
+
+        [TestMethod]
+        [DataRow("{ broken", DisplayName = "broken")]
+        [DataRow("", DisplayName = "empty")]
+        public void UnusableModLoaderSettings_IsReportedAndNothingIsSaved(string json)
+        {
+            game.AddMod("A");
+            game.AddMod("B");
+            game.Write("SWRSToys.ini", TwoModsIni);
+            game.Write("ModLoaderSettings.json", json);
+            var manager = new ModManager(game.Path);
+            manager.Refresh();
+
+            var ex = Assert.Throws<IOException>(() => manager.LoadSWRSToysSetting());
+            StringAssert.Contains(ex.Message, game.Combine("ModLoaderSettings.json"));
+            Assert.Throws<IOException>(() => manager.ApplyModSettingGroup(new ModSettingGroupModel()));
+            // Every mod looks disabled now, so saving would switch them all off.
+            Assert.IsFalse(manager.IsLoaded);
+            Assert.Throws<InvalidOperationException>(() => manager.SaveSWRSToysIni());
+
+            Assert.AreEqual(TwoModsIni, game.Read("SWRSToys.ini"));
+            Assert.AreEqual(json, game.Read("ModLoaderSettings.json"));
+
+            game.Write("ModLoaderSettings.json", TwoModsJson);
+            manager.ApplyModSettingGroup(new ModSettingGroupModel { DisableMods = new List<string> { "B" } });
+            Assert.AreEqual("[Module]\r\nA=modules/A/A.dll\r\n;B=modules/B/B.dll\r\n", game.Read("SWRSToys.ini"));
+        }
+
+        [KnownBug("one malformed mod.json stops every mod setting group from being applied")]
+        public void MalformedModJson_DoesNotBlockTheOtherMods()
+        {
+            game.AddMod("Bad", "{ broken");
+            game.AddMod("ZZZ");
+
+            try
+            {
+                new ModManager(game.Path).ApplyModSettingGroup(new ModSettingGroupModel { EnableMods = new List<string> { "ZZZ" } });
+            }
+            catch (Newtonsoft.Json.JsonException ex) { Assert.Fail(ex.Message); }
+
+            StringAssert.Contains(game.Read("SWRSToys.ini"), "\nZZZ=modules/ZZZ/ZZZ.dll");
+        }
+
+        [TestMethod]
         public void MalformedModJson_DoesNotDropOtherModsOnSave()
         {
             game.AddMod("AAA");
@@ -244,7 +335,12 @@ namespace SokuLauncher.Tests
                 manager.LoadSWRSToysSetting();
             }
             catch (Newtonsoft.Json.JsonException) { }
-            manager.ApplyModSettingGroup(new ModSettingGroupModel { EnableMods = new List<string>() });
+            // Refusing to write is as good as reading past the bad file.
+            try
+            {
+                manager.ApplyModSettingGroup(new ModSettingGroupModel { EnableMods = new List<string>() });
+            }
+            catch (Newtonsoft.Json.JsonException) { }
 
             StringAssert.Contains(game.Read("SWRSToys.ini"), "ZZZ=modules/ZZZ/ZZZ.dll");
         }

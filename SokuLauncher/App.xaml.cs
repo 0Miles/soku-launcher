@@ -81,8 +81,6 @@ namespace SokuLauncher
                                     LanguageService.GetString("UpdateManager-CheckForUpdates-UpdateSelectionWindow-Desc")
                                 );
                             }
-                            mainWindow.ViewModel.ModManager.Refresh();
-                            mainWindow.ViewModel.ModManager.LoadSWRSToysSetting();
                         }
                         catch (Exception ex)
                         {
