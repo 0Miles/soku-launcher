@@ -2,6 +2,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SokuLauncher.Shared.Utils;
 using SokuLauncher.Tests.Support;
 using SokuLauncher.UpdateCenter;
+using SokuModManager;
+using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -44,6 +46,29 @@ namespace SokuLauncher.Tests
 
                 Assert.AreEqual("1.2.3.0", UpdateManager.GetCurrentVersion(game.Combine("modules", "M", "M.dll")).ToString());
             }
+        }
+
+        [TestMethod]
+        public void Logger_LogFileCannotBeCreated_IsNotFatal()
+        {
+            using (var game = new GameDir())
+            {
+                Directory.CreateDirectory(game.Combine("log.txt"));
+                Directory.SetCurrentDirectory(game.Path);
+
+                // Logger is set up once per AppDomain, and this one already has a log file.
+                AppDomain domain = AppDomain.CreateDomain("logger", null, AppDomain.CurrentDomain.SetupInformation);
+                try
+                {
+                    domain.DoCallBack(LogSomething);
+                }
+                finally { AppDomain.Unload(domain); }
+            }
+        }
+
+        private static void LogSomething()
+        {
+            Logger.LogError("message", new Exception("x"));
         }
 
         [TestMethod]

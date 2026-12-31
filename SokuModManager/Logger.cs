@@ -7,14 +7,6 @@ namespace SokuModManager
     {
         private static readonly string LogFilePath = "log.txt";
 
-        static Logger()
-        {
-            if (!File.Exists(LogFilePath))
-            {
-                File.Create(LogFilePath).Close();
-            }
-        }
-
         public static void LogInformation(string message)
         {
             LogMessage($"[Information] {DateTime.Now}: {message}");
