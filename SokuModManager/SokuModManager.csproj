@@ -53,8 +53,6 @@
     <Compile Include="Models\I18nFieldModel.cs" />
     <Compile Include="Models\Mod\IniSettingModel.cs" />
     <Compile Include="Models\Mod\ModInfoModel.cs" />
-    <Compile Include="Models\Mod\ModLoaderSettingsModel.cs" />
-    <Compile Include="Models\Mod\ModLoaderSettingsModuleModel.cs" />
     <Compile Include="Models\Mod\ModSettingGroupModel.cs" />
     <Compile Include="Models\Source\SourceConfigModel.cs" />
     <Compile Include="Models\Source\SourceModel.cs" />

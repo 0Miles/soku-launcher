@@ -35,21 +35,17 @@ namespace SokuModManager
             DefaultModsDir = Path.Combine(SokuDirFullPath, "modules");
         }
 
-        private ModInfoModel GetModInfo(string dllFilePath)
+        // null: missing or not usable
+        private static ModInfoModel ReadModJson(string dirName)
         {
-            var dirName = Path.GetDirectoryName(dllFilePath);
-            var fullPath = dllFilePath;
-            var relativePath = Common.GetRelativePath(dllFilePath, SokuDirFullPath);
-
             var modInfoJsonFilename = Path.Combine(dirName, "mod.json");
+            if (!File.Exists(modInfoJsonFilename)) return null;
 
-            ModInfoModel result;
-
-            if (File.Exists(modInfoJsonFilename))
+            try
             {
                 var json = File.ReadAllText(modInfoJsonFilename, Encoding.UTF8);
-                result = JsonConvert.DeserializeObject<ModInfoModel>(json) ?? new ModInfoModel();
-                if (Path.GetFileName(dllFilePath).ToLower() != result.Main?.ToLower()) return null;
+                var result = JsonConvert.DeserializeObject<ModInfoModel>(json);
+                if (string.IsNullOrWhiteSpace(result?.Main)) throw new InvalidDataException("No \"main\"");
 
                 result.ConfigFiles = result.ConfigFiles?.Select(x => Path.Combine(dirName, x)).ToList();
                 if (result.Icon != null)
@@ -60,7 +56,45 @@ namespace SokuModManager
                 {
                     result.Banner = Path.Combine(dirName, result.Banner);
                 }
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError($"Read {modInfoJsonFilename} failed", ex);
+                return null;
+            }
+        }
 
+        // null: not a mod of its own, or not readable
+        private ModInfoModel GetModInfo(string dllFilePath)
+        {
+            try
+            {
+                return ReadModInfo(dllFilePath);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError($"Read {dllFilePath} failed", ex);
+                return null;
+            }
+        }
+
+        private ModInfoModel ReadModInfo(string dllFilePath)
+        {
+            var dirName = Path.GetDirectoryName(dllFilePath);
+            var fullPath = dllFilePath;
+            var relativePath = Common.GetRelativePath(dllFilePath, SokuDirFullPath);
+
+            var result = ReadModJson(dirName);
+
+            if (result != null)
+            {
+                if (Path.GetFileName(dllFilePath).ToLower() != result.Main.ToLower()) return null;
+
+                if (string.IsNullOrWhiteSpace(result.Name))
+                {
+                    result.Name = Path.GetFileNameWithoutExtension(dllFilePath);
+                }
                 result.IsFromRegularJson = true;
             }
             else
@@ -148,29 +182,51 @@ namespace SokuModManager
         public void Refresh()
         {
             IsLoaded = false;
-            ModInfoList.Clear();
             ToBeDeletedDirList.Clear();
 
-            if (!Directory.Exists(DefaultModsDir))
-            {
-                return;
-            }
-
-            string[] moduleDirectories = Directory.GetDirectories(DefaultModsDir);
+            var modInfoList = new List<ModInfoModel>();
+            string[] moduleDirectories = Directory.Exists(DefaultModsDir) ? Directory.GetDirectories(DefaultModsDir) : new string[0];
 
             foreach (string moduleDir in moduleDirectories)
             {
-                string[] dllFiles = Directory.GetFiles(moduleDir, "*.dll");
+                string[] dllFiles;
+                try
+                {
+                    dllFiles = Directory.GetFiles(moduleDir, "*.dll");
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError($"Read {moduleDir} failed", ex);
+                    continue;
+                }
 
                 foreach (string dllFilePath in dllFiles)
                 {
                     var modInfo = GetModInfo(dllFilePath);
                     if (modInfo != null)
                     {
-                        ModInfoList.Add(modInfo);
+                        modInfoList.Add(modInfo);
                     }
                 }
             }
+
+            ModInfoList = modInfoList;
+        }
+
+        private ModInfoModel GetOrAddModInfo(string fullPath)
+        {
+            if (!File.Exists(fullPath)) return null;
+
+            var modInfo = GetModInfoByFullPath(fullPath);
+            if (modInfo == null)
+            {
+                modInfo = GetModInfo(fullPath);
+                if (modInfo != null)
+                {
+                    ModInfoList.Add(modInfo);
+                }
+            }
+            return modInfo;
         }
 
         public void LoadSWRSToysSetting()
@@ -181,29 +237,14 @@ namespace SokuModManager
             {
                 try
                 {
-                    var json = File.ReadAllText(modLoaderSettingsPath);
-                    var modLoaderSettings = JsonConvert.DeserializeObject<ModLoaderSettingsModel>(json) ?? throw new InvalidDataException();
-
-                    foreach (var module in modLoaderSettings.Modules ?? new Dictionary<string, ModLoaderSettingsModuleModel>())
+                    foreach (var module in ((JObject)ReadModLoaderSettings(modLoaderSettingsPath)["modules"]).Properties())
                     {
-                        string fullPath = ResolvePath(SokuDirFullPath, module.Key);
-                        if (!File.Exists(fullPath))
-                        {
-                            continue;
-                        }
-                        var modInfo = GetModInfoByFullPath(fullPath);
-                        if (modInfo == null)
-                        {
-                            modInfo = GetModInfo(fullPath);
-                            if (modInfo != null)
-                            {
-                                ModInfoList.Add(modInfo);
-                            }
-                        }
+                        var modInfo = GetOrAddModInfo(ResolvePath(SokuDirFullPath, module.Name));
 
                         if (modInfo != null)
                         {
-                            modInfo.Enabled = module.Value.Enabled;
+                            var moduleSettings = module.Value as JObject;
+                            modInfo.Enabled = bool.TryParse(moduleSettings?["enabled"]?.ToString(), out bool enabled) && enabled;
 
                             // 若來自啟動器的模組json檔的優先權為0，則不設定優先權
                             if (modInfo.Priority == 0)
@@ -211,9 +252,9 @@ namespace SokuModManager
                                 modInfo.Priority = null;
                             }
                             // 若ModLoaderSettings.json中有設定自訂優先權，則以ModLoaderSettings.json中的優先權為主
-                            if (module.Value.Priority != null)
+                            if (int.TryParse(moduleSettings?["priority"]?.ToString(), out int priority))
                             {
-                                modInfo.Priority = module.Value.Priority;
+                                modInfo.Priority = priority;
                             }
                         }
                     }
@@ -232,22 +273,7 @@ namespace SokuModManager
                 {
                     foreach (var entry in new SWRSToysIni(iniFilePath, SokuDirFullPath).Entries)
                     {
-                        if (!File.Exists(entry.FullPath))
-                        {
-                            continue;
-                        }
-
-                        var modInfo = GetModInfoByFullPath(entry.FullPath);
-
-                        if (modInfo == null)
-                        {
-                            modInfo = GetModInfo(entry.FullPath);
-                            if (modInfo != null)
-                            {
-                                ModInfoList.Add(modInfo);
-                            }
-                        }
-
+                        var modInfo = GetOrAddModInfo(entry.FullPath);
                         if (modInfo != null)
                         {
                             modInfo.Enabled = entry.Enabled;

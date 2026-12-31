@@ -527,45 +527,73 @@ namespace SokuLauncher.Tests
             Assert.AreEqual("[Module]\r\nA=modules/A/A.dll\r\n;B=modules/B/B.dll\r\n", game.Read("SWRSToys.ini"));
         }
 
-        [KnownBug("one malformed mod.json stops every mod setting group from being applied")]
-        public void MalformedModJson_DoesNotBlockTheOtherMods()
+        [TestMethod]
+        [DataRow("{ broken", DisplayName = "broken")]
+        [DataRow("", DisplayName = "empty")]
+        [DataRow("null", DisplayName = "null")]
+        [DataRow("{\"name\":\"Other name\"}", DisplayName = "no main")]
+        [DataRow("{\"name\":null,\"main\":\"Bad.dll\"}", DisplayName = "name is null")]
+        [DataRow("{\"name\":\"Bad\",\"main\":\"Bad.dll\",\"icon\":\"a|b\"}", DisplayName = "invalid icon path")]
+        public void UnusableModJson_ModIsListedByItsDllAndTheOthersWork(string modJson)
         {
-            game.AddMod("Bad", "{ broken");
+            game.AddMod("AAA");
+            game.AddMod("Bad", modJson);
             game.AddMod("ZZZ");
+            game.Write("SWRSToys.ini", "[Module]\r\nAAA=modules/AAA/AAA.dll\r\nBad=modules/Bad/Bad.dll\r\n");
+            var manager = new ModManager(game.Path);
 
-            try
-            {
-                new ModManager(game.Path).ApplyModSettingGroup(new ModSettingGroupModel { EnableMods = new List<string> { "ZZZ" } });
-            }
-            catch (Newtonsoft.Json.JsonException ex) { Assert.Fail(ex.Message); }
+            manager.ApplyModSettingGroup(new ModSettingGroupModel { EnableMods = new List<string> { "ZZZ" } });
 
-            StringAssert.Contains(game.Read("SWRSToys.ini"), "\nZZZ=modules/ZZZ/ZZZ.dll");
+            CollectionAssert.AreEqual(new[] { "AAA", "Bad", "ZZZ" }, manager.ModInfoList.Select(x => x.Name).ToList());
+            Assert.AreEqual("[Module]\r\nAAA=modules/AAA/AAA.dll\r\nBad=modules/Bad/Bad.dll\r\nZZZ=modules/ZZZ/ZZZ.dll\r\n", game.Read("SWRSToys.ini"));
         }
 
         [TestMethod]
-        public void MalformedModJson_DoesNotDropOtherModsOnSave()
+        [DataRow("modules/A", DisplayName = "in its own folder")]
+        [DataRow("extra", DisplayName = "outside modules")]
+        public void ModThatCannotBeRead_IsSkippedAndStaysEnabled(string dir)
         {
-            game.AddMod("AAA");
-            game.AddMod("Bad", "{ broken");
-            game.AddMod("ZZZ");
-            game.Write("SWRSToys.ini", "[Module]\r\nAAA=modules/AAA/AAA.dll\r\nZZZ=modules/ZZZ/ZZZ.dll\r\n");
+            game.Write(dir + "/A.dll", "x");
+            game.AddMod("Z");
+            string ini = $"[Module]\r\nA={dir}/A.dll\r\nZ=modules/Z/Z.dll\r\n";
+            game.Write("SWRSToys.ini", ini);
 
-            var manager = new ModManager(game.Path);
-            // Same shape as MainWindow's constructor: one try around both calls, then the user launches a group.
-            try
+            using (File.Open(game.Write(dir + "/A.version.txt", "1.0"), FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                manager.Refresh();
-                manager.LoadSWRSToysSetting();
+                var manager = Load();
+                CollectionAssert.AreEqual(new[] { "Z" }, manager.ModInfoList.Select(x => x.Name).ToList());
+                manager.SaveSWRSToysIni();
             }
-            catch (Newtonsoft.Json.JsonException) { }
-            // Refusing to write is as good as reading past the bad file.
-            try
-            {
-                manager.ApplyModSettingGroup(new ModSettingGroupModel { EnableMods = new List<string>() });
-            }
-            catch (Newtonsoft.Json.JsonException) { }
 
-            StringAssert.Contains(game.Read("SWRSToys.ini"), "ZZZ=modules/ZZZ/ZZZ.dll");
+            Assert.AreEqual(ini, game.Read("SWRSToys.ini"));
+        }
+
+        [TestMethod]
+        public void ModJsonWithoutItsMainDll_IsNotTakenForAnotherDll()
+        {
+            game.Write("modules/X/helper.dll", "x");
+            game.Write("modules/X/mod.json", "{\"name\":\"X\",\"main\":\"X.dll\"}");
+
+            Assert.IsEmpty(Load().ModInfoList);
+        }
+
+        [TestMethod]
+        [DataRow("5", DisplayName = "not an object")]
+        [DataRow("{\"enabled\":\"?\"}", DisplayName = "enabled is not a boolean")]
+        [DataRow("{\"enabled\":false,\"priority\":99999999999}", DisplayName = "priority out of range")]
+        [DataRow("{\"enabled\":false,\"priority\":\"high\"}", DisplayName = "priority is not a number")]
+        public void UnusableModLoaderSettingsEntry_DoesNotAffectTheOthers(string entry)
+        {
+            game.AddMod("A");
+            game.AddMod("Z");
+            game.Write("ModLoaderSettings.json", "{\"modules\":{\"modules/A/A.dll\":" + entry + ",\"modules/Z/Z.dll\":{\"enabled\":true,\"priority\":3}}}");
+
+            var manager = Load();
+
+            Assert.IsFalse(manager.GetModInfoByModName("A").Enabled);
+            Assert.IsNull(manager.GetModInfoByModName("A").Priority);
+            Assert.IsTrue(manager.GetModInfoByModName("Z").Enabled);
+            Assert.AreEqual(3, manager.GetModInfoByModName("Z").Priority);
         }
 
         [TestMethod]
