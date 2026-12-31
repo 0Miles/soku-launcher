@@ -216,6 +216,55 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        [DataRow("SokuMod.dll")]
+        [DataRow("z.dat")]
+        public async Task Update_FileIsLocked_IsOfferedAgain(string lockedFile)
+        {
+            game.AddMod("SokuMod", "{\"name\":\"SokuMod\",\"main\":\"SokuMod.dll\",\"version\":\"1.0.0\"}");
+            game.Write("modules/SokuMod/a.dat", "OLD");
+            game.Write("modules/SokuMod/z.dat", "OLD");
+            string url = server.Add("a.zip", LoopbackServer.Zip(
+                ("SokuMod/a.dat", "NEW"),
+                ("SokuMod/mod.json", "{\"name\":\"SokuMod\",\"main\":\"SokuMod.dll\",\"version\":\"2.0.0\"}"),
+                ("SokuMod/SokuMod.dll", "NEW"),
+                ("SokuMod/z.dat", "NEW")));
+            var updater = new Updater(game.Path);
+            var source = Source("SokuMod", ("github", url));
+
+            using (new FileStream(game.Combine("modules/SokuMod", lockedFile), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var result = (await updater.ExecuteUpdates(updater.GetUpdateFileInfosFromSource(source))).Single();
+                Assert.IsFalse(result.Success);
+            }
+
+            updater.RefreshAvailable(updater.GetUpdateFileInfosFromSource(source));
+            Assert.HasCount(1, updater.AvailableUpdateList);
+            if (lockedFile == "SokuMod.dll") Assert.AreEqual("OLD", game.Read("modules/SokuMod/a.dat"), "nothing is replaced when the dll is in use");
+        }
+
+        [TestMethod]
+        public async Task Update_ReadOnlyUserConfig_IsKeptAndReportedAsSuccess()
+        {
+            AddInstalledMod();
+            string ini = game.Combine("modules/M/M.ini");
+            File.SetAttributes(ini, FileAttributes.ReadOnly);
+            string url = server.Add("a.zip", LoopbackServer.Zip(("M/M.dll", "NEW"), ("M/M.ini", "default config")));
+
+            try
+            {
+                var result = await Update(("github", url));
+
+                Assert.IsTrue(result.Success, result.Message);
+                Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+                Assert.AreEqual("user config", game.Read("modules/M/M.ini"));
+            }
+            finally
+            {
+                File.SetAttributes(ini, FileAttributes.Normal);
+            }
+        }
+
+        [TestMethod]
         [DataRow("ModLoaderSettings.json", "{\"modules\":")]
         [DataRow("SWRSToys.ini", null)]
         public void GetUpdateFileInfosFromSource_SettingsNotReadable_StillFindsTheMods(string fileName, string content)

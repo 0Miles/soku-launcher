@@ -407,19 +407,36 @@ namespace SokuModManager
             }
 
             // replace main file
-            string newVersionFileName = Path.Combine(updateWorkingDir, updateFileInfo.FileName);
+            string mainFileName = updateFileInfo.FileName;
             if (!string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) && updateFileInfo.FileName.ToLower() != Path.GetFileName(updateFileInfo.LocalFileName)?.ToLower())
             {
-                File.Copy(newVersionFileName, Path.Combine(updateWorkingDir, Path.GetFileName(updateFileInfo.LocalFileName)), true);
-                File.Delete(newVersionFileName);
+                mainFileName = Path.GetFileName(updateFileInfo.LocalFileName);
+                File.Copy(Path.Combine(updateWorkingDir, updateFileInfo.FileName), Path.Combine(updateWorkingDir, mainFileName), true);
+                File.Delete(Path.Combine(updateWorkingDir, updateFileInfo.FileName));
             }
-            CopyDirectory(updateWorkingDir, updateFileInfo.LocalFileDir);
+
+            // The dll goes first because a running game locks it, and mod.json last because it holds the version:
+            // when a file cannot be replaced, the mod still counts as outdated and is offered again.
+            string modJsonFileName = Path.Combine(updateWorkingDir, "mod.json");
+            CopyFile(Path.Combine(updateWorkingDir, mainFileName), Path.Combine(updateFileInfo.LocalFileDir, mainFileName));
+            CopyDirectory(updateWorkingDir, updateFileInfo.LocalFileDir, "mod.json");
+            if (File.Exists(modJsonFileName))
+            {
+                CopyFile(modJsonFileName, Path.Combine(updateFileInfo.LocalFileDir, "mod.json"));
+            }
 
             // The mod was wanted again, saving must not delete the new files.
-            string installedFileName = string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) ? updateFileInfo.FileName : updateFileInfo.LocalFileName;
-            ModManager.RemoveModToBeDeleted(Path.Combine(updateFileInfo.LocalFileDir, installedFileName));
+            ModManager.RemoveModToBeDeleted(Path.Combine(updateFileInfo.LocalFileDir, mainFileName));
 
-            Directory.Delete(updateWorkingDir, true);
+            try
+            {
+                DeleteDirectory(updateWorkingDir);
+            }
+            catch (Exception ex)
+            {
+                // the mod is installed at this point
+                Logger.LogError("Clear update temp failed", ex);
+            }
         }
 
         private void CompleteLocalModuleInfo(List<UpdateFileInfoModel> updateFileInfos)
@@ -483,7 +500,18 @@ namespace SokuModManager
             }
         }
 
-        private static void CopyDirectory(string sourceDir, string destinationDir, bool recursive = true)
+        private static void CopyFile(string sourceFilePath, string targetFilePath)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(targetFilePath));
+            var targetFile = new FileInfo(targetFilePath);
+            if (targetFile.Exists && targetFile.IsReadOnly)
+            {
+                targetFile.IsReadOnly = false;
+            }
+            File.Copy(sourceFilePath, targetFilePath, true);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destinationDir, string exceptFileName = null)
         {
             var dir = new DirectoryInfo(sourceDir);
             if (!dir.Exists)
@@ -496,22 +524,13 @@ namespace SokuModManager
             Directory.CreateDirectory(destinationDir);
             foreach (FileInfo file in dir.GetFiles())
             {
-                string targetFilePath = Path.Combine(destinationDir, file.Name);
-                var targetFile = new FileInfo(targetFilePath);
-                if (targetFile.Exists && targetFile.IsReadOnly)
-                {
-                    targetFile.IsReadOnly = false;
-                }
-                File.Copy(file.FullName, targetFilePath, true);
+                if (file.Name.ToLower() == exceptFileName) continue;
+                CopyFile(file.FullName, Path.Combine(destinationDir, file.Name));
             }
 
-            if (recursive)
+            foreach (DirectoryInfo subDir in dirs)
             {
-                foreach (DirectoryInfo subDir in dirs)
-                {
-                    string newDestinationDir = Path.Combine(destinationDir, subDir.Name);
-                    CopyDirectory(subDir.FullName, newDestinationDir, true);
-                }
+                CopyDirectory(subDir.FullName, Path.Combine(destinationDir, subDir.Name));
             }
         }
     }
