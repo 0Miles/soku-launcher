@@ -1,33 +1,70 @@
+# Deploys docs/. The SokuLauncher entry of version.json is generated from the latest published release.
 name: Pages
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - 'docs/**'
+      - docs/**
+      - scripts/release.mjs
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Fail unless this version is the latest published release.
+        type: string
+        default: ''
+
+permissions: {}
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
-        pages: write
-        id-token: write
+      contents: read
+      pages: write
+      id-token: write
+    # Generating and deploying share one lock, so an older version.json cannot overwrite a newer one.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{steps.deployment.outputs.page_url}}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    env:
+      # deploy-pages fails when two artifacts in a run share a name, which a re-run would otherwise cause.
+      ARTIFACT: github-pages-${{ github.run_attempt }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: './docs/'
-    
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          ref: main # the tip: a queued run must not deploy older docs
+          persist-credentials: false
+
+      - name: Generate the site
+        run: node scripts/release.mjs site _site "$VERSION"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: _site
+
+      # A fresh artifact can take up to a minute to become visible: actions/deploy-pages#451.
+      - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ env.ARTIFACT }}
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ env.ARTIFACT }}

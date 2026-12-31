@@ -1,0 +1,72 @@
+# Reusable build: the only place that knows how to restore, build, check and package.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to stamp into the exe, e.g. 2.4.3.0. Empty keeps the one in AssemblyInfo.cs.
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  windows:
+    name: windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read # NuGet packages run code during the build
+    defaults:
+      run:
+        # Windows PowerShell runs on .NET Framework, so the package check can load the net472 exe.
+        shell: powershell
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stamp version
+        if: inputs.version != ''
+        run: |
+          $file = "$PWD\SokuLauncher\Properties\AssemblyInfo.cs"
+          $text = [IO.File]::ReadAllText($file) -replace '(?m)(?<=^\[assembly: Assembly(File)?Version\(")[\d.]+(?="\)\])', $env:VERSION
+          [IO.File]::WriteAllText($file, $text, [Text.Encoding]::UTF8)
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
+
+      - name: Restore
+        run: msbuild SokuLauncher.sln -t:Restore -p:RestorePackagesConfig=true -v:minimal
+
+      - name: Build
+        run: msbuild SokuLauncher.sln -m -p:Configuration=Release -v:minimal
+
+      - name: Package
+        run: |
+          $exe = 'SokuLauncher\bin\Release\SokuLauncher.exe'
+          $actual = (Get-Item $exe).VersionInfo.FileVersion
+          if ($env:VERSION -and $actual -ne $env:VERSION) { throw "FileVersion is $actual, expected $env:VERSION" }
+
+          # Only the exe is shipped, so it must carry its dependencies.
+          $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path $exe)))
+          $embedded = $assembly.GetManifestResourceNames()
+          foreach ($dll in 'Newtonsoft.Json.dll', 'SokuModManager.dll', 'SokuLauncher.Shared.dll', 'SokuLauncher.UpdateCenter.dll') {
+            if ($embedded -notcontains $dll) { throw "$dll is not embedded in SokuLauncher.exe" }
+          }
+
+          Compress-Archive -Path README.md, $exe -DestinationPath SokuLauncher.zip -Force
+          Write-Output "Packaged SokuLauncher.exe $actual"
+
+      - name: Upload package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SokuLauncher
+          path: SokuLauncher.zip
+          if-no-files-found: error
+          overwrite: true # a re-run uses the same name
+          retention-days: 14
