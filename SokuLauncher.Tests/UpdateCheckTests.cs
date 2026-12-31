@@ -135,6 +135,27 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        public async Task CheckForUpdates_FailedSource_IsOnlyReadAgainOnRequest()
+        {
+            var manager = CreateUpdateManager();
+
+            await manager.CheckForUpdates(false, true, refetchFailedSource: true);
+            Assert.HasCount(2, server.Requests, "a result of this check is not read again");
+
+            await manager.FetchSourceListTask;
+            await manager.CheckForUpdates(false, true);
+            Assert.HasCount(2, server.Requests, "automatic checks must not wait for a dead source again");
+
+            Serve("modules-snapshot.json", Snapshot);
+            var updates = await manager.CheckForUpdates(false, true, refetchFailedSource: true);
+            Assert.AreEqual("M", updates.Single().Name);
+            Assert.HasCount(3, server.Requests);
+
+            await manager.CheckForUpdates(false, true, refetchFailedSource: true);
+            Assert.HasCount(3, server.Requests, "a source that was read is not read again");
+        }
+
+        [TestMethod]
         public async Task ReportNothingFound_CancelledCheck_SaysNothing()
         {
             Serve("modules-snapshot.json", "[]");

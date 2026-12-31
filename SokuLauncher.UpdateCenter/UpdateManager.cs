@@ -103,7 +103,8 @@ namespace SokuLauncher.UpdateCenter
         private readonly List<Guid> checkForUpdatesGuidList = new List<Guid>();
 
         // Returns null if the check was cancelled, replaced by a newer one or failed; the user already knows about a failure.
-        public async Task<List<UpdateFileInfoModel>> CheckForUpdates(bool checkForUpdates = true, bool checkForInstallable = false, List<string> modsToCheckList = null)
+        // refetchFailedSource: only for checks started by the user, a source that does not answer takes about 40 seconds.
+        public async Task<List<UpdateFileInfoModel>> CheckForUpdates(bool checkForUpdates = true, bool checkForInstallable = false, List<string> modsToCheckList = null, bool refetchFailedSource = false)
         {
             try
             {
@@ -112,6 +113,7 @@ namespace SokuLauncher.UpdateCenter
 
                 List<UpdateFileInfoModel> updateList = new List<UpdateFileInfoModel>();
                 string selfUpdateError = null;
+                bool fetchedEarlier = FetchSourceListTask.IsCompleted;
 
                 if (checkForUpdates && (modsToCheckList == null || modsToCheckList.Contains("SokuLauncher")))
                 {
@@ -129,6 +131,10 @@ namespace SokuLauncher.UpdateCenter
                         Logger.LogError("Self update check failed", ex);
                         selfUpdateError = ex.Message;
                     }
+                }
+                if (refetchFailedSource && fetchedEarlier && CurrentSourceManager.SourceList.Any(x => !x.ListFetched))
+                {
+                    FetchSourceListTask = Task.Run(CurrentSourceManager.FetchSourceList);
                 }
                 await FetchSourceListTask;
 

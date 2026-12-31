@@ -621,7 +621,8 @@ namespace SokuLauncher
             updatingWindow.Show();
             var updateList = await ViewModel.UpdateManager.CheckForUpdates(
                             false,
-                            true
+                            true,
+                            refetchFailedSource: true
                         );
             updatingWindow.Close();
             if (updateList?.Count > 0)
