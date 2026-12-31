@@ -112,22 +112,94 @@ namespace SokuLauncher.Tests
             Assert.IsFalse(File.Exists(game.Combine("modules/M/readme.txt")));
         }
 
+        private async Task<UpdateManager> CreateUpdateManager(List<string> messages, MessageBoxResult answer)
+        {
+            // LanguageService reads the resources of the application
+            if (Application.Current == null) new Application();
+            var util = new ConfigUtil();
+            util.Config.Sources = new List<SourceConfigModel> { new SourceConfigModel { Name = "S", Url = server.Url } };
+            var manager = new UpdateManager(util, new ModManager(game.Path));
+            await manager.FetchSourceListTask;
+            manager.ShowMessage = (text, button, icon) => { messages.Add(text); return answer; };
+            return manager;
+        }
+
+        [TestMethod]
+        [DataRow(MessageBoxResult.Yes)]
+        [DataRow(MessageBoxResult.No)]
+        public async Task AskToEnableNewMods_OnlyAsksForModsThatAreReallyThere(MessageBoxResult answer)
+        {
+            game.AddMod("Got");
+            game.AddMod("Had");
+            // no mod.json, and the dll is not called like the mod
+            game.Write("modules/SOKU2-CharacterEngine/Soku2.dll", "x");
+            var messages = new List<string>();
+            var manager = await CreateUpdateManager(messages, answer);
+            manager.CurrentModManager.Refresh();
+            manager.CurrentModManager.LoadSWRSToysSetting();
+
+            manager.AskToEnableNewMods(new List<UpdateFileInfoModel>
+            {
+                new UpdateFileInfoModel { Name = "Got", FileName = "Got.dll" },
+                new UpdateFileInfoModel { Name = "SOKU2-CharacterEngine", FileName = "Soku2.dll" },
+                new UpdateFileInfoModel { Name = "Cancelled", FileName = "Cancelled.dll" },
+                new UpdateFileInfoModel { Name = "Had", FileName = "Had.dll", Installed = true }
+            });
+
+            Assert.HasCount(1, messages);
+            Assert.AreEqual(answer == MessageBoxResult.Yes, File.Exists(game.Ini));
+            CollectionAssert.AreEquivalent(
+                answer == MessageBoxResult.Yes ? new[] { "Got", "Soku2" } : new string[0],
+                manager.CurrentModManager.ModInfoList.Where(x => x.Enabled).Select(x => x.Name).ToArray());
+        }
+
+        // The default source has both mods. The folder says nothing about which of them a dll without mod.json is.
+        [TestMethod]
+        public async Task Install_OtherModWithoutModJsonInTheFolder_IsKeptButSwitchedOff()
+        {
+            game.Write("modules/TrialMode/TrialMode-0.5.13.dll", "OLD");
+            game.Write("SWRSToys.ini", "[Module]\r\nTrialMode-0.5.13=modules/TrialMode/TrialMode-0.5.13.dll\r\n");
+            var source = Source("TrialMode", ("github", server.Add("a.zip", LoopbackServer.Zip(
+                ("TrialMode/TrialMode-0.6.1.dll", "NEW"),
+                ("TrialMode/mod.json", "{\"name\":\"TrialMode\",\"main\":\"TrialMode-0.6.1.dll\",\"version\":\"2.0.0\"}")))));
+            source.Modules.Single().RecommendedVersion.Main = "TrialMode-0.6.1.dll";
+            var messages = new List<string>();
+            var manager = await CreateUpdateManager(messages, MessageBoxResult.Yes);
+
+            var offered = manager.CurrentUpdater.GetUpdateFileInfosFromSource(source);
+            Assert.IsFalse(offered.Single().Installed, "must not be offered as an update");
+            await manager.CurrentUpdater.ExecuteUpdates(offered);
+            manager.CurrentModManager.Refresh();
+            manager.CurrentModManager.LoadSWRSToysSetting();
+            manager.AskToEnableNewMods(offered);
+
+            Assert.HasCount(1, messages);
+            Assert.AreEqual("OLD", game.Read("modules/TrialMode/TrialMode-0.5.13.dll"));
+            Assert.AreEqual("[Module]\r\n;TrialMode-0.5.13=modules/TrialMode/TrialMode-0.5.13.dll\r\nTrialMode=modules/TrialMode/TrialMode-0.6.1.dll\r\n", game.Read("SWRSToys.ini"));
+        }
+
+        [TestMethod]
+        public async Task AskToEnableNewMods_NothingWasInstalled_DoesNotAsk()
+        {
+            var messages = new List<string>();
+            var manager = await CreateUpdateManager(messages, MessageBoxResult.Yes);
+
+            manager.AskToEnableNewMods(new List<UpdateFileInfoModel> { new UpdateFileInfoModel { Name = "Cancelled", FileName = "Cancelled.dll" } });
+
+            Assert.IsEmpty(messages);
+        }
+
         [TestMethod]
         public async Task UpdateManager_OneModFails_UpdatesTheOthersAndNamesTheFailedOne()
         {
-            if (Application.Current == null) new Application();
             AddInstalledMod();
             game.AddMod("Broken");
             game.AddMod("Empty");
             var source = Source("Broken", ("github", server.Url + "missing.zip"));
             source.Modules.AddRange(Source("Empty").Modules);
             source.Modules.AddRange(Source("M", ("github", server.Add("a.zip", LoopbackServer.Zip(("M/M.dll", "NEW"))))).Modules);
-            var util = new ConfigUtil();
-            util.Config.Sources = new List<SourceConfigModel> { new SourceConfigModel { Name = "S", Url = server.Url } };
-            var manager = new UpdateManager(util, new ModManager(game.Path));
-            await manager.FetchSourceListTask;
             var messages = new List<string>();
-            manager.ShowMessage = (text, button, icon) => { messages.Add(text); return MessageBoxResult.OK; };
+            var manager = await CreateUpdateManager(messages, MessageBoxResult.OK);
 
             var results = await manager.ExecuteUpdates(manager.CurrentUpdater.GetUpdateFileInfosFromSource(source), false, "completed");
 

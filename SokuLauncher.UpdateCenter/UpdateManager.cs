@@ -427,24 +427,34 @@ namespace SokuLauncher.UpdateCenter
                 CurrentModManager.Refresh();
                 CurrentModManager.LoadSWRSToysSetting();
 
-                if (updateFileInfoList.Any(x => x.Installed == false))
-                {
-                    if (ShowMessage(
-                            LanguageService.GetString("UpdateManager-NewModInstalled"),
-                            MessageBoxButton.YesNo,
-                            MessageBoxImage.Question) == MessageBoxResult.Yes)
-                    {
-                        foreach (var mod in updateFileInfoList.Where(x => x.Installed == false).ToList())
-                        {
-                            CurrentModManager.ChangeModEnabled(mod.Name, true);
-                        }
-                        CurrentModManager.SaveSWRSToysIni();
-                    }
-                }
+                AskToEnableNewMods(updateFileInfoList);
             }
             catch (Exception ex)
             {
                 ShowMessage(ex.Message, MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // offered: the list as it was before the installation. CurrentModManager must have been refreshed since then.
+        public void AskToEnableNewMods(List<UpdateFileInfoModel> offered)
+        {
+            var newMods = offered
+                .Where(x => !x.Installed)
+                .Select(CurrentUpdater.FindInstalledMod)
+                .Where(x => x != null)
+                .ToList();
+            if (newMods.Count == 0) return;
+
+            if (ShowMessage(
+                    LanguageService.GetString("UpdateManager-NewModInstalled"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                foreach (var mod in newMods)
+                {
+                    CurrentModManager.ChangeModEnabled(mod.Name, true);
+                }
+                CurrentModManager.SaveSWRSToysIni();
             }
         }
 

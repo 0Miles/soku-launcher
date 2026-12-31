@@ -474,6 +474,12 @@ namespace SokuModManager
             File.WriteAllText(modJsonFileName, modJson.ToString());
         }
 
+        public ModInfoModel FindInstalledMod(UpdateFileInfoModel updateFileInfo)
+        {
+            var modInfo = ModManager.GetModInfoByModName(updateFileInfo.Name) ?? ModManager.GetModInfoByModFileName(updateFileInfo.FileName);
+            return File.Exists(modInfo?.FullPath) ? modInfo : null;
+        }
+
         private void CompleteLocalModuleInfo(List<UpdateFileInfoModel> updateFileInfos)
         {
             foreach (UpdateFileInfoModel updateFileInfo in updateFileInfos)
@@ -516,8 +522,8 @@ namespace SokuModManager
                         }
                         break;
                     default:
-                        var modInfo = ModManager.GetModInfoByModName(updateFileInfo.Name) ?? ModManager.GetModInfoByModFileName(updateFileInfo.FileName);
-                        if (modInfo == null || !File.Exists(modInfo.FullPath))
+                        var modInfo = FindInstalledMod(updateFileInfo);
+                        if (modInfo == null)
                         {
                             updateFileInfo.Installed = false;
                             updateFileInfo.LocalFileDir = Path.Combine(ModManager.DefaultModsDir, updateFileInfo.Name);
