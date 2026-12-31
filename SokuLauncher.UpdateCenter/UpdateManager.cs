@@ -99,7 +99,10 @@ namespace SokuLauncher.UpdateCenter
             });
         }
 
+        private bool isLastCheckIncomplete;
         private readonly List<Guid> checkForUpdatesGuidList = new List<Guid>();
+
+        // Returns null if the check was cancelled, replaced by a newer one or failed; the user already knows about a failure.
         public async Task<List<UpdateFileInfoModel>> CheckForUpdates(bool checkForUpdates = true, bool checkForInstallable = false, List<string> modsToCheckList = null)
         {
             try
@@ -151,10 +154,18 @@ namespace SokuLauncher.UpdateCenter
                                 IsIndeterminate = true,
                             };
                             updatingWindow.Show();
-                            await CurrentSourceManager.FetchModuleList(
-                                    source, 
-                                    source.ModuleSummaries.Where(x => !source.Modules.Any(module => module.Name == x.Name)).ToList()
-                                );
+                            try
+                            {
+                                await CurrentSourceManager.FetchModuleList(
+                                        source, 
+                                        source.ModuleSummaries.Where(x => !source.Modules.Any(module => module.Name == x.Name)).ToList()
+                                    );
+                            }
+                            catch (Exception ex)
+                            {
+                                // the question above comes again
+                                Logger.LogError("Retry failed", ex);
+                            }
                             updatingWindow.Close();
                         }
                         else
@@ -185,6 +196,8 @@ namespace SokuLauncher.UpdateCenter
                     checkForUpdatesGuidList.Clear();
                 }
 
+                isLastCheckIncomplete = selfUpdateError != null || !CurrentSourceManager.SourceList.All(x => x.IsComplete);
+
                 if (selfUpdateError != null)
                 {
                     ShowMessage(selfUpdateError, MessageBoxButton.OK, MessageBoxImage.Error);
@@ -195,6 +208,21 @@ namespace SokuLauncher.UpdateCenter
             {
                 ShowMessage(ex.Message, MessageBoxButton.OK, MessageBoxImage.Error);
                 return null;
+            }
+        }
+
+        // updateList: the empty or null result of CheckForUpdates. completeMessage: what to say if everything could be checked.
+        public void ReportNothingFound(List<UpdateFileInfoModel> updateList, string completeMessage)
+        {
+            if (updateList == null) return;
+
+            if (isLastCheckIncomplete)
+            {
+                ShowMessage(LanguageService.GetString("UpdateManager-CheckIncomplete"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            else
+            {
+                ShowMessage(completeMessage, MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 

@@ -32,6 +32,7 @@ namespace SokuModManager
 
         public List<SourceModel> SourceList { get; private set; } = new List<SourceModel>();
         public readonly string SokuModSourceTempDirPath = Path.Combine(Path.GetTempPath(), "SokuModSource");
+        public int RetryDelayMilliseconds { get; set; } = 1000;
         private readonly List<SourceConfigModel> sourceConfigs;
 
         public SourceManager(List<SourceConfigModel> sourceConfigs)
@@ -79,7 +80,7 @@ namespace SokuModManager
             }
         }
 
-        private static async Task RetryOnFailure(Func<Task> task, int retryLimit = 10, int currentRetryCount = 0)
+        private async Task RetryOnFailure(Func<Task> task, int retryLimit = 10, int currentRetryCount = 0)
         {
             try
             {
@@ -90,7 +91,7 @@ namespace SokuModManager
                 Logger.LogError($"Failed", ex);
                 if (currentRetryCount < retryLimit)
                 {
-                    await Task.Delay(1000 * (currentRetryCount + 1));
+                    await Task.Delay(RetryDelayMilliseconds * (currentRetryCount + 1));
                     await RetryOnFailure(task, retryLimit, currentRetryCount + 1);
                 }
                 else
@@ -110,6 +111,7 @@ namespace SokuModManager
                 {
                     source.ModuleSummaries = JsonConvert.DeserializeObject<List<SourceModuleSummaryModel>>(modulesJson) ?? new List<SourceModuleSummaryModel>();
                     source.Modules = JsonConvert.DeserializeObject<List<SourceModuleModel>>(modulesJson) ?? new List<SourceModuleModel>();
+                    source.ListFetched = true;
                     List<Task> tasks = new List<Task>();
                     foreach (var moduleSummary in source.ModuleSummaries)
                     {
@@ -146,6 +148,7 @@ namespace SokuModManager
                 if (modulesJson != null)
                 {
                     source.ModuleSummaries = JsonConvert.DeserializeObject<List<SourceModuleSummaryModel>>(modulesJson) ?? new List<SourceModuleSummaryModel>();
+                    source.ListFetched = true;
                 }
                 else
                 {

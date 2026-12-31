@@ -645,11 +645,7 @@ namespace SokuLauncher
             }
             else
             {
-                MessageBox.Show(
-                    LanguageService.GetString("UpdateManager-AllAvailableModsInstalled"),
-                    LanguageService.GetString("UpdateManager-MessageBox-Title"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                ViewModel.UpdateManager.ReportNothingFound(updateList, LanguageService.GetString("UpdateManager-AllAvailableModsInstalled"));
             }
         }
 

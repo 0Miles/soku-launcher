@@ -41,6 +41,7 @@
     <system:String x:Key="UpdateManager-CheckForUpdates-Completed">更新完成</system:String>
     <system:String x:Key="UpdateManager-ExecuteUpdates-Failed">以下模组安装或更新失败：</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-AllLatest">所有可用的模组均已更新至最新版本</system:String>
+    <system:String x:Key="UpdateManager-CheckIncomplete">部分更新信息获取失败，检查结果可能不完整，请稍后再试</system:String>
     <system:String x:Key="UpdateManager-CheckForInstallable-UpdateSelectionWindow-Desc">缺少以下模组，请安装以确保游戏正常运行</system:String>
     <system:String x:Key="UpdateManager-GetVersionInfoJson-Message">检查版本信息...</system:String>
     <system:String x:Key="UpdateManager-GetAvailableUpdateList-ParsingVersionInfoFailed">解析版本信息失败</system:String>

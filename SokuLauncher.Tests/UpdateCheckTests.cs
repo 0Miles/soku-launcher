@@ -52,10 +52,12 @@ namespace SokuLauncher.Tests
             var util = new ConfigUtil();
             util.Config.VersionInfoUrl = server.Url + "version.json";
             util.Config.Sources = new List<SourceConfigModel> { new SourceConfigModel { Name = "S", Url = server.Url } };
-            return new UpdateManager(util, new ModManager(game.Path))
+            var manager = new UpdateManager(util, new ModManager(game.Path))
             {
                 ShowMessage = (text, button, icon) => { messages.Add(text); return MessageBoxResult.No; }
             };
+            manager.CurrentSourceManager.RetryDelayMilliseconds = 0;
+            return manager;
         }
 
         [TestMethod]
@@ -88,6 +90,60 @@ namespace SokuLauncher.Tests
             var updates = await CreateUpdateManager().CheckForUpdates();
 
             Assert.AreEqual(offered ? 1 : 0, updates.Count(x => x.Name == "SokuLauncher"));
+            Assert.IsEmpty(messages);
+        }
+
+        private async Task<string> CheckAndReport(UpdateManager manager, bool checkForUpdates = false)
+        {
+            var updates = await manager.CheckForUpdates(checkForUpdates, true);
+            Assert.IsEmpty(updates);
+            messages.Clear();
+            manager.ReportNothingFound(updates, "Nothing to do");
+            return messages.Single();
+        }
+
+        [TestMethod]
+        [DataRow("[]", null)]
+        [DataRow(null, "[]")]
+        public async Task ReportNothingFound_EverythingChecked_SaysSo(string snapshot, string modules)
+        {
+            if (snapshot != null) Serve("modules-snapshot.json", snapshot);
+            if (modules != null) Serve("modules.json", modules);
+
+            Assert.AreEqual("Nothing to do", await CheckAndReport(CreateUpdateManager()));
+        }
+
+        [TestMethod]
+        [DataRow(null, null, DisplayName = "source is gone")]
+        [DataRow("<html>Please log in</html>", null, DisplayName = "login page instead of the source")]
+        [DataRow("[{\"name\":\"M\"}]", null, DisplayName = "mod missing, retry declined")]
+        [DataRow("[{\"name\":\"M\"}]", "{\"name\":\"M\",\"recommendedVersionNumber\":\"2.0.0\"}", DisplayName = "version of a mod missing")]
+        public async Task ReportNothingFound_SourceNotFullyRead_SaysThatTheCheckIsIncomplete(string modules, string mod)
+        {
+            if (modules != null) Serve("modules.json", modules);
+            if (mod != null) Serve("modules/M/mod.json", mod);
+
+            Assert.Contains("incomplete", await CheckAndReport(CreateUpdateManager()));
+        }
+
+        [TestMethod]
+        public async Task ReportNothingFound_LauncherCheckFailed_SaysThatTheCheckIsIncomplete()
+        {
+            Serve("modules-snapshot.json", "[]");
+
+            Assert.Contains("incomplete", await CheckAndReport(CreateUpdateManager(), true));
+        }
+
+        [TestMethod]
+        public async Task ReportNothingFound_CancelledCheck_SaysNothing()
+        {
+            Serve("modules-snapshot.json", "[]");
+            var manager = CreateUpdateManager();
+
+            var check = manager.CheckForUpdates();
+            manager.CancelCheckForUpdates();
+            manager.ReportNothingFound(await check, "Nothing to do");
+
             Assert.IsEmpty(messages);
         }
     }
