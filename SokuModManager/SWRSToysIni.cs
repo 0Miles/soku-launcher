@@ -61,7 +61,9 @@ namespace SokuModManager
             string key = keyAndValue[0].Trim();
             if (keyAndValue.Length < 2 || key == "") return null;
 
-            string fullPath = ModManager.ResolvePath(sokuDirFullPath, keyAndValue[1].Split(';')[0].Trim().Trim('"', '\''));
+            // A semicolon normally starts a comment, but it can also be part of the path.
+            string fullPath = ResolvePath(keyAndValue[1]);
+            if (!File.Exists(fullPath)) fullPath = ResolvePath(keyAndValue[1].Split(';')[0]);
             if (fullPath == null) return null;
 
             return new Entry
@@ -71,6 +73,11 @@ namespace SokuModManager
                 FullPath = fullPath,
                 Enabled = !lines[lineIndex].TrimStart().StartsWith(";")
             };
+        }
+
+        private string ResolvePath(string value)
+        {
+            return ModManager.ResolvePath(sokuDirFullPath, value.Trim().Trim('"', '\''));
         }
 
         public void Merge(List<ModInfoModel> modInfoList, Func<string, bool> isDeleted)

@@ -218,6 +218,24 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void Save_SemicolonInThePath_IsReadBackAndNotAddedAgain(bool enabled)
+        {
+            game.AddMod("A;1");
+            var manager = Load();
+            manager.ModInfoList.Single().Enabled = enabled;
+            manager.SaveSWRSToysIni();
+            string saved = game.Read("SWRSToys.ini");
+
+            manager = Load();
+            Assert.AreEqual(enabled, manager.ModInfoList.Single().Enabled);
+            manager.SaveSWRSToysIni();
+
+            Assert.AreEqual(saved, game.Read("SWRSToys.ini"));
+        }
+
+        [TestMethod]
         public void Save_KeepsDllsThatTheListDoesNotShow()
         {
             // extra.dll is not the main file of its mod.json, so it is not a mod of its own.
