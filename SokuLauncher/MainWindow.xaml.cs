@@ -356,20 +356,7 @@ namespace SokuLauncher
                         new ConfigWindowViewModel
                         {
                             ModManager = configModManager,
-                            ModInfoList = new ObservableCollection<ModInfoViewModel>(configModManager.ModInfoList
-                                .Select(x => new ModInfoViewModel()
-                                {
-                                    Name = x.Name,
-                                    FullPath = x.FullPath,
-                                    RelativePath = x.RelativePath,
-                                    DirName = x.DirName,
-                                    Enabled = x.Enabled,
-                                    Version = x.Version,
-                                    Icon = x.Icon,
-                                    ConfigFileList = x.ConfigFiles,
-                                    Desc = x.Description
-                                })
-                            ),
+                            ModInfoList = ModInfoViewModel.CreateList(configModManager),
                             SokuDirPath = ViewModel.ConfigUtil.Config.SokuDirPath,
                             SokuFileName = ViewModel.ConfigUtil.Config.SokuFileName,
                             SokuModSettingGroups = new ObservableCollection<ModSettingGroupViewModel>(
@@ -479,20 +466,7 @@ namespace SokuLauncher
                 new ConfigWindowViewModel
                 {
                     ModManager = configModManager,
-                    ModInfoList = new ObservableCollection<ModInfoViewModel>(configModManager.ModInfoList
-                        .Select(x => new ModInfoViewModel()
-                        {
-                            Name = x.Name,
-                            FullPath = x.FullPath,
-                            RelativePath = x.RelativePath,
-                            DirName = x.DirName,
-                            Enabled = x.Enabled,
-                            Version = x.Version,
-                            Icon = x.Icon,
-                            ConfigFileList = x.ConfigFiles,
-                            Desc = x.Description
-                        })
-                    ),
+                    ModInfoList = ModInfoViewModel.CreateList(configModManager),
                     SokuDirPath = ViewModel.ConfigUtil.Config.SokuDirPath,
                     SokuFileName = ViewModel.ConfigUtil.Config.SokuFileName,
                     SokuModSettingGroups = new ObservableCollection<ModSettingGroupViewModel>(

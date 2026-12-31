@@ -22,6 +22,7 @@ namespace SokuModManager
         // False while ModInfoList may be incomplete because reading failed.
         public bool IsLoaded { get; private set; }
 
+        // Kept until ExecuteDelete, also when the list is read again.
         public List<string> ToBeDeletedDirList { get; private set; } = new List<string>();
 
         private readonly List<string> deletedPathList = new List<string>();
@@ -130,6 +131,7 @@ namespace SokuModManager
         {
             SokuDirFullPath = sokuDirFullPath;
             DefaultModsDir = Path.Combine(SokuDirFullPath, "modules");
+            ToBeDeletedDirList.Clear();
             Refresh();
             LoadSWRSToysSetting();
         }
@@ -182,7 +184,6 @@ namespace SokuModManager
         public void Refresh()
         {
             IsLoaded = false;
-            ToBeDeletedDirList.Clear();
 
             var modInfoList = new List<ModInfoModel>();
             string[] moduleDirectories = Directory.Exists(DefaultModsDir) ? Directory.GetDirectories(DefaultModsDir) : new string[0];
@@ -488,9 +489,9 @@ namespace SokuModManager
             }
         }
 
-        public void RemoveModToBeDeleted(ModInfoModel modInfo)
+        public void RemoveModToBeDeleted(string dllFullPath)
         {
-            ToBeDeletedDirList.RemoveAll(path => IsSameOrInside(modInfo.FullPath, path));
+            ToBeDeletedDirList.RemoveAll(path => IsSameOrInside(dllFullPath, path));
         }
 
         // Deleting a folder also deletes the mods in its subfolders.

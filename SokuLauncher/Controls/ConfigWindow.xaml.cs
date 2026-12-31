@@ -113,21 +113,7 @@ namespace SokuLauncher.Controls
                         MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                     ViewModel.UpdateModsPathInfo();
-                    ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(
-                        ViewModel.ModManager.ModInfoList
-                            .Select(x => new ModInfoViewModel()
-                            {
-                                Name = x.Name,
-                                FullPath = x.FullPath,
-                                RelativePath = x.RelativePath,
-                                DirName = x.DirName,
-                                Enabled = x.Enabled,
-                                Version = x.Version,
-                                Icon = x.Icon,
-                                ConfigFileList = x.ConfigFiles,
-                                Desc = x.Description
-                            })
-                    );
+                    ViewModel.ModInfoList = ModInfoViewModel.CreateList(ViewModel.ModManager);
                 }
             }
         }
@@ -172,23 +158,14 @@ namespace SokuLauncher.Controls
                                 + LanguageService.GetString("ConfigWindow-DeleteFailed-Hint"),
                             LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
                     }
-                    ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(ViewModel.ModManager.ModInfoList
-                        .Select(x => new ModInfoViewModel()
-                        {
-                            Name = x.Name,
-                            FullPath = x.FullPath,
-                            RelativePath = x.RelativePath,
-                            DirName = x.DirName,
-                            Enabled = x.Enabled,
-                            Version = x.Version,
-                            Icon = x.Icon,
-                            ConfigFileList = x.ConfigFiles,
-                            Desc = x.Description
-                        })
-                    );
+                    ViewModel.ModInfoList = ModInfoViewModel.CreateList(ViewModel.ModManager);
                     ConfigModListUserControl.SearchMod();
                 }
                 ViewModel.ModManager.SaveSWRSToysIni();
+                foreach (var modInfoViewModel in ViewModel.ModInfoList)
+                {
+                    modInfoViewModel.MarkAsSaved();
+                }
 
                 string coverDir = Path.Combine(Static.LocalDirPath, "Cover");
                 Directory.CreateDirectory(coverDir);
@@ -823,20 +800,7 @@ namespace SokuLauncher.Controls
 
                     ViewModel.ModManager.Refresh();
                     ViewModel.ModManager.LoadSWRSToysSetting();
-                    ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(ViewModel.ModManager.ModInfoList
-                        .Select(x => new ModInfoViewModel()
-                        {
-                            Name = x.Name,
-                            FullPath = x.FullPath,
-                            RelativePath = x.RelativePath,
-                            DirName = x.DirName,
-                            Enabled = x.Enabled,
-                            Version = x.Version,
-                            Icon = x.Icon,
-                            ConfigFileList = x.ConfigFiles,
-                            Desc = x.Description
-                        })
-                    );
+                    ViewModel.ModInfoList = ModInfoViewModel.CreateList(ViewModel.ModManager, ViewModel.ModInfoList);
                     ConfigModListUserControl.SearchMod();
                 }
                 catch (Exception ex)
@@ -869,12 +833,8 @@ namespace SokuLauncher.Controls
         }
         private void ModListUserControl_ModUndeleted(object modFullPath, RoutedEventArgs arg2)
         {
-            var modInfo = ViewModel.ModManager.ModInfoList.FirstOrDefault(x => x.FullPath == modFullPath as string);
-            if (modInfo != null)
-            {
-                ViewModel.ModManager.RemoveModToBeDeleted(modInfo);
-                RefreshToBeDeletedMarks();
-            }
+            ViewModel.ModManager.RemoveModToBeDeleted((string)modFullPath);
+            RefreshToBeDeletedMarks();
         }
 
         private void RefreshToBeDeletedMarks()
@@ -1061,21 +1021,7 @@ namespace SokuLauncher.Controls
                         }
                     }
 
-                    ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(
-                        ViewModel.ModManager.ModInfoList
-                        .Select(x => new ModInfoViewModel()
-                        {
-                            Name = x.Name,
-                            FullPath = x.FullPath,
-                            RelativePath = x.RelativePath,
-                            DirName = x.DirName,
-                            Enabled = x.Enabled,
-                            Version = x.Version,
-                            Icon = x.Icon,
-                            ConfigFileList = x.ConfigFiles,
-                            Desc = x.Description
-                        })
-                    );
+                    ViewModel.ModInfoList = ModInfoViewModel.CreateList(ViewModel.ModManager, ViewModel.ModInfoList);
                     ConfigModListUserControl.SearchMod();
                 }
             }
@@ -1111,20 +1057,7 @@ namespace SokuLauncher.Controls
 
             await updatesManager.UpdateFromFile(filename);
 
-            ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(ViewModel.ModManager.ModInfoList
-                .Select(x => new ModInfoViewModel()
-                {
-                    Name = x.Name,
-                    FullPath = x.FullPath,
-                    RelativePath = x.RelativePath,
-                    DirName = x.DirName,
-                    Enabled = x.Enabled,
-                    Version = x.Version,
-                    Icon = x.Icon,
-                    ConfigFileList = x.ConfigFiles,
-                    Desc = x.Description
-                })
-            );
+            ViewModel.ModInfoList = ModInfoViewModel.CreateList(ViewModel.ModManager, ViewModel.ModInfoList);
             ConfigModListUserControl.SearchMod();
             installingMod = false;
         }

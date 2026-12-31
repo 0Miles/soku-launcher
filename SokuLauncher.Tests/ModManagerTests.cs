@@ -442,12 +442,12 @@ namespace SokuLauncher.Tests
             CollectionAssert.AreEquivalent(new[] { "main", "E1", "E2" }, Marked());
 
             // Keeping main still deletes the subfolder that was marked on its own.
-            manager.RemoveModToBeDeleted(manager.GetModInfoByModName("main"));
+            manager.RemoveModToBeDeleted(manager.GetModInfoByModName("main").FullPath);
             CollectionAssert.AreEquivalent(new[] { "E1", "E2" }, Marked());
 
             // Keeping E2 has to keep every folder that contains it.
             manager.AddModToBeDeleted("main");
-            manager.RemoveModToBeDeleted(manager.GetModInfoByModName("E2"));
+            manager.RemoveModToBeDeleted(manager.GetModInfoByModName("E2").FullPath);
             Assert.IsEmpty(Marked());
         }
 
