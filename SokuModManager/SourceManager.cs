@@ -220,7 +220,7 @@ namespace SokuModManager
                 string tmpSourceFolder = Path.Combine(SokuModSourceTempDirPath, source.Name);
                 Directory.CreateDirectory(tmpSourceFolder);
 
-                string tmpModuleFolder = Path.Combine(tmpSourceFolder, moduleSummary.Name);
+                string tmpModuleFolder = PathGuard.ResolveInside(tmpSourceFolder, moduleSummary.Name);
                 Directory.CreateDirectory(tmpModuleFolder);
 
                 if (moduleSummary.Icon != null)

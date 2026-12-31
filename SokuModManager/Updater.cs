@@ -216,6 +216,7 @@ namespace SokuModManager
         {
             var updateFileInfos = source.Modules
                 .Where(x => !string.IsNullOrWhiteSpace(x.RecommendedVersionNumber) && x.RecommendedVersion != null)
+                .Where(x => PathGuard.IsInside(ModManager.DefaultModsDir, x.Name))
                 .Select(module =>
                 {
                     UpdateFileInfoModel newUpdateFileInfoModel = new UpdateFileInfoModel()
@@ -281,7 +282,7 @@ namespace SokuModManager
         private string GetUpdateFileDir(UpdateFileInfoModel updateFileInfo)
         {
             // the name of an archive can be too long for a path below the temp folder
-            return Path.Combine(sokuModUpdateTempDirPath, updateFileInfo.FromLocalArchive ? "zip-" + updateFileInfo.LocalArchiveUri.GetHashCode().ToString("x8") : updateFileInfo.Name);
+            return PathGuard.ResolveInside(sokuModUpdateTempDirPath, updateFileInfo.FromLocalArchive ? "zip-" + updateFileInfo.LocalArchiveUri.GetHashCode().ToString("x8") : updateFileInfo.Name);
         }
 
         public async Task DownloadAndExtractFile(UpdateFileInfoModel updateFileInfo, CancellationToken? cancellationToken = null)
@@ -402,10 +403,10 @@ namespace SokuModManager
             string updateWorkingDir = updateFileDir;
             if (!string.IsNullOrWhiteSpace(updateFileInfo.UpdateWorkingDir))
             {
-                updateWorkingDir = Path.GetFullPath(Path.Combine(updateFileDir, updateFileInfo.UpdateWorkingDir));
+                updateWorkingDir = PathGuard.ResolveInside(updateFileDir, updateFileInfo.UpdateWorkingDir, true);
             }
 
-            if (string.IsNullOrWhiteSpace(updateFileInfo.FileName) || !File.Exists(Path.Combine(updateWorkingDir, updateFileInfo.FileName)))
+            if (string.IsNullOrWhiteSpace(updateFileInfo.FileName) || !File.Exists(PathGuard.ResolveInside(updateWorkingDir, updateFileInfo.FileName)))
             {
                 throw new FileNotFoundException($"'{updateFileInfo.FileName}' not found in the package");
             }
@@ -416,7 +417,7 @@ namespace SokuModManager
                 foreach (string fileName in updateFileInfo.ConfigFiles.SelectMany(x => ExpandWildcard(updateFileInfo.LocalFileDir, x)))
                 {
                     string localFileName = Path.Combine(updateFileInfo.LocalFileDir, fileName);
-                    string tempFileName = Path.Combine(updateWorkingDir, fileName);
+                    string tempFileName = PathGuard.ResolveInside(updateWorkingDir, fileName);
                     string tempFileDir = Path.GetDirectoryName(fileName);
 
                     if (File.Exists(localFileName))
@@ -475,7 +476,7 @@ namespace SokuModManager
             }
 
             string subDirectory = Path.GetDirectoryName(fileName);
-            var directory = new DirectoryInfo(Path.Combine(directoryPath, subDirectory));
+            var directory = new DirectoryInfo(PathGuard.ResolveInside(directoryPath, subDirectory, true));
             if (!directory.Exists)
             {
                 return new string[0];
@@ -547,7 +548,7 @@ namespace SokuModManager
                         if (modInfo == null)
                         {
                             updateFileInfo.Installed = false;
-                            updateFileInfo.LocalFileDir = Path.Combine(ModManager.DefaultModsDir, updateFileInfo.Name);
+                            updateFileInfo.LocalFileDir = PathGuard.ResolveInside(ModManager.DefaultModsDir, updateFileInfo.Name);
                         }
                         else
                         {

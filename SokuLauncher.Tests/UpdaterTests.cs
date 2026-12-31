@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json;
 using SokuLauncher.Shared.Utils;
 using SokuLauncher.Tests.Support;
 using SokuLauncher.UpdateCenter;
@@ -531,6 +532,109 @@ namespace SokuLauncher.Tests
             StringAssert.Contains(game.Read("modules/M/mod.json"), "\"2\"");
             Assert.AreEqual("user", game.Read("modules/M/user.json"));
         }
+
+        [TestMethod]
+        public async Task InstallZip_AbsoluteWorkingDir_IsRejectedAndNotDeleted()
+        {
+            string buildFolder = game.Combine("build");
+            game.Write("build/M.dll", "x");
+
+            var results = await InstallZip(new Updater(game.Path), "a.zip",
+                ("mod.json", JsonConvert.SerializeObject(new { name = "M", main = "M.dll", updateWorkingDir = buildFolder })));
+
+            Assert.IsFalse(results.Single().Success);
+            Assert.IsTrue(File.Exists(game.Combine("build/M.dll")));
+            Assert.IsFalse(File.Exists(game.Combine("modules/M/M.dll")));
+        }
+
+        [TestMethod]
+        public async Task InstallZip_MainFileOutsideTheMod_IsRejected()
+        {
+            // relative to the working dir this leads to a file that is in the package
+            var results = await InstallZip(new Updater(game.Path), "a.zip",
+                ("version.json", "{\"Name\":\"M\",\"FileName\":\"../../d3d9.dll\",\"UpdateWorkingDir\":\"a/b\"}"),
+                ("a/b/readme.txt", "x"),
+                ("d3d9.dll", "x"));
+
+            Assert.IsFalse(results.Single().Success);
+            Assert.IsFalse(File.Exists(game.Combine("d3d9.dll")));
+        }
+
+        [TestMethod]
+        [DataRow("../victim")]
+        [DataRow("..")]
+        [DataRow("C:\\victim")]
+        public void GetUpdateFileInfosFromZip_NameLeavesTheModsFolder_IsRejected(string name)
+        {
+            string path = game.Write("a.zip", LoopbackServer.Zip(("mod.json", JsonConvert.SerializeObject(new { name, main = "M.dll" })), ("M.dll", "x")));
+
+            Assert.ThrowsExactly<InvalidDataException>(() => new Updater(game.Path).GetUpdateFileInfosFromZip(path));
+        }
+
+        [TestMethod]
+        public async Task Update_ConfigFileOutsideTheMod_IsRejected()
+        {
+            AddInstalledMod();
+            game.Write("secret.ini", "secret");
+            string url = server.Add("a.zip", LoopbackServer.Zip(("M/M.dll", "NEW")));
+            var source = Source("M", ("github", url));
+            source.Modules.Single().RecommendedVersion.ConfigFiles = new List<string> { "../../secret.ini" };
+            var updater = new Updater(game.Path);
+
+            var result = (await updater.ExecuteUpdates(updater.GetUpdateFileInfosFromSource(source))).Single();
+
+            Assert.IsFalse(result.Success);
+            Assert.IsEmpty(Directory.GetFiles(Path.GetTempPath(), "secret.ini", SearchOption.AllDirectories));
+        }
+
+        [TestMethod]
+        public void GetUpdateFileInfosFromSource_SkipsModulesWithUnusableNames()
+        {
+            var source = Source("M");
+            foreach (string name in new[] { null, "", "../victim", "C:\\victim" }) source.Modules.AddRange(Source(name).Modules);
+
+            var infos = new Updater(game.Path).GetUpdateFileInfosFromSource(source);
+
+            CollectionAssert.AreEqual(new[] { "M" }, infos.Select(x => x.Name).ToArray());
+        }
+
+        [TestMethod]
+        [DataRow("M", "../../../evil.png")]
+        [DataRow("../../evil", "icon.png")]
+        public async Task FetchSourceList_ImageOutsideTheCache_IsNotWritten(string name, string icon)
+        {
+            byte[] image = { 1, 2, 3 };
+            server.Add("evil.png", image);
+            server.Add("evil/icon.png", image);
+            server.Add("modules/M/banner.png", image);
+            server.Add("modules-snapshot.json", Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new object[]
+            {
+                new { name, icon },
+                new { name = "M", icon = "banner.png" }
+            })));
+            var manager = new SourceManager(new List<SourceConfigModel> { new SourceConfigModel { Name = "S", Url = server.Url } });
+
+            await manager.FetchSourceList();
+
+            string[] images = Directory.GetFiles(Path.GetTempPath(), "*.png", SearchOption.AllDirectories);
+            CollectionAssert.AreEqual(new[] { Path.Combine(manager.SokuModSourceTempDirPath, "S", "M", "banner.png") }, images);
+        }
+
+        // Pins the behaviour only: that the mods are scanned just once is not visible from outside.
+        [TestMethod]
+        public void GetUpdateFileInfosFromSource_FillsInTheLocalStateOfEveryModule()
+        {
+            game.AddMod("A", "{\"name\":\"A\",\"main\":\"A.dll\",\"version\":\"1.0\"}");
+            game.AddMod("C", "{\"name\":\"C\",\"main\":\"C.dll\",\"version\":\"3.0\"}");
+            var source = Source("A");
+            source.Modules.AddRange(Source("B").Modules.Concat(Source("C").Modules).Concat(Source("SokuModLoader").Modules));
+
+            var infos = new Updater(game.Path).GetUpdateFileInfosFromSource(source);
+
+            CollectionAssert.AreEqual(new[] { true, false, true, false }, infos.Select(x => x.Installed).ToArray());
+            CollectionAssert.AreEqual(new[] { "1.0", "", "3.0", "" }, infos.Select(x => x.LocalFileVersion).ToArray());
+        }
+
         // Intentional: any difference in the version text is offered, including older versions.
         [TestMethod]
         [DataRow("1.0.0.0", "1.0.0.0", false)]
