@@ -1,5 +1,4 @@
 # SokuLauncher
-[![semantic-release: angular](https://img.shields.io/badge/semantic--release-angular-e10079?logo=semantic-release)](https://github.com/semantic-release/semantic-release)
   
   
 在启动游戏前配置模组 (SWRSToys)，并提供模组自动更新及缺失模组下载功能。  
