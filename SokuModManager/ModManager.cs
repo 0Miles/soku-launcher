@@ -354,8 +354,7 @@ namespace SokuModManager
                     }
                     else
                     {
-                        iniFile.EnableKey(modIniSetting.Key, modIniSetting.Section);
-                        iniFile.Write(modIniSetting.Key, modIniSetting.Value, modIniSetting.Section);
+                        iniFile.SetValue(modIniSetting.Key, modIniSetting.Value, modIniSetting.Section);
                     }
                 }
             }
