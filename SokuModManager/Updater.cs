@@ -1,5 +1,6 @@
 ﻿
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SokuModManager.Models;
 using SokuModManager.Models.Mod;
 using SokuModManager.Models.Source;
@@ -407,17 +408,21 @@ namespace SokuModManager
             }
 
             // replace main file
+            string modJsonFileName = Path.Combine(updateWorkingDir, "mod.json");
             string mainFileName = updateFileInfo.FileName;
             if (!string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) && updateFileInfo.FileName.ToLower() != Path.GetFileName(updateFileInfo.LocalFileName)?.ToLower())
             {
                 mainFileName = Path.GetFileName(updateFileInfo.LocalFileName);
                 File.Copy(Path.Combine(updateWorkingDir, updateFileInfo.FileName), Path.Combine(updateWorkingDir, mainFileName), true);
                 File.Delete(Path.Combine(updateWorkingDir, updateFileInfo.FileName));
+                if (File.Exists(modJsonFileName))
+                {
+                    ChangeModJsonMain(modJsonFileName, mainFileName);
+                }
             }
 
             // The dll goes first because a running game locks it, and mod.json last because it holds the version:
             // when a file cannot be replaced, the mod still counts as outdated and is offered again.
-            string modJsonFileName = Path.Combine(updateWorkingDir, "mod.json");
             CopyFile(Path.Combine(updateWorkingDir, mainFileName), Path.Combine(updateFileInfo.LocalFileDir, mainFileName));
             CopyDirectory(updateWorkingDir, updateFileInfo.LocalFileDir, "mod.json");
             if (File.Exists(modJsonFileName))
@@ -437,6 +442,18 @@ namespace SokuModManager
                 // the mod is installed at this point
                 Logger.LogError("Clear update temp failed", ex);
             }
+        }
+
+        // a mod whose mod.json names another file as its main file is not listed at all
+        private static void ChangeModJsonMain(string modJsonFileName, string mainFileName)
+        {
+            // keep date-like texts as they are
+            var settings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+            var modJson = JsonConvert.DeserializeObject<JObject>(File.ReadAllText(modJsonFileName, Encoding.UTF8), settings);
+            if (modJson == null) return;
+            string key = modJson.Property("main", StringComparison.OrdinalIgnoreCase)?.Name ?? "main";
+            modJson[key] = mainFileName;
+            File.WriteAllText(modJsonFileName, modJson.ToString());
         }
 
         private void CompleteLocalModuleInfo(List<UpdateFileInfoModel> updateFileInfos)

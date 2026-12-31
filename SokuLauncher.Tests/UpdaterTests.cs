@@ -278,6 +278,31 @@ namespace SokuLauncher.Tests
             }
         }
 
+        [TestMethod]
+        public async Task Update_PackageRenamesTheDll_ModStaysVisibleAndEnabled()
+        {
+            game.AddMod("TrialMode", "{\"name\":\"TrialMode\",\"main\":\"TrialMode.dll\",\"version\":\"1.0.0\"}");
+            game.Write("SWRSToys.ini", "[Module]\r\nTrialMode=modules/TrialMode/TrialMode.dll\r\n");
+            string url = server.Add("a.zip", LoopbackServer.Zip(
+                ("TrialMode/TrialMode-0.6.1.dll", "NEW"),
+                ("TrialMode/mod.json", "{\"name\":\"TrialMode\",\"Main\":\"TrialMode-0.6.1.dll\",\"version\":\"2.0.0\",\"released\":\"2024-01-02T03:04:05Z\"}")));
+            var source = Source("TrialMode", ("github", url));
+            source.Modules.Single().RecommendedVersion.Main = "TrialMode-0.6.1.dll";
+            var updater = new Updater(game.Path);
+
+            var result = (await updater.ExecuteUpdates(updater.GetUpdateFileInfosFromSource(source))).Single();
+
+            Assert.IsTrue(result.Success, result.Message);
+            var manager = new ModManager(game.Path);
+            manager.Refresh();
+            manager.LoadSWRSToysSetting();
+            var mod = manager.ModInfoList.Single();
+            Assert.AreEqual("2.0.0", mod.Version);
+            Assert.AreEqual("NEW", File.ReadAllText(mod.FullPath));
+            Assert.IsTrue(mod.Enabled);
+            Assert.Contains("2024-01-02T03:04:05Z", game.Read("modules/TrialMode/mod.json"), "other fields stay as they are");
+        }
+
         // Intentional: any difference in the version text is offered, including older versions.
         [TestMethod]
         [DataRow("1.0.0.0", "1.0.0.0", false)]
