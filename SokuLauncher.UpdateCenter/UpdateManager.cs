@@ -108,16 +108,23 @@ namespace SokuLauncher.UpdateCenter
                 checkForUpdatesGuidList.Add(myGuid);
 
                 List<UpdateFileInfoModel> updateList = new List<UpdateFileInfoModel>();
+                string selfUpdateError = null;
 
                 if (checkForUpdates && (modsToCheckList == null || modsToCheckList.Contains("SokuLauncher")))
                 {
-                    var selfUpdateFileInfo = await GetAvailableSelfUpdateFileInfo();
-                    if (selfUpdateFileInfo != null)
+                    try
                     {
+                        var selfUpdateFileInfo = await GetAvailableSelfUpdateFileInfo();
                         if (new Version(selfUpdateFileInfo.Version) > new Version(selfUpdateFileInfo.LocalFileVersion))
                         {
                             updateList.Add(selfUpdateFileInfo);
                         }
+                    }
+                    catch (Exception ex)
+                    {
+                        // the mods are still checked, the message follows at the end
+                        Logger.LogError("Self update check failed", ex);
+                        selfUpdateError = ex.Message;
                     }
                 }
                 await FetchSourceListTask;
@@ -129,11 +136,6 @@ namespace SokuLauncher.UpdateCenter
 
                 foreach (var source in CurrentSourceManager.SourceList)
                 {
-                    UpdatingWindow updatingWindow = new UpdatingWindow
-                    {
-                        UpdateManager = this,
-                        IsIndeterminate = true,
-                    };
                     while (source.ModuleSummaries.Count > source.Modules.Count)
                     {
                         var result = ShowMessage(
@@ -143,6 +145,11 @@ namespace SokuLauncher.UpdateCenter
 
                         if (result == MessageBoxResult.Yes)
                         {
+                            UpdatingWindow updatingWindow = new UpdatingWindow
+                            {
+                                UpdateManager = this,
+                                IsIndeterminate = true,
+                            };
                             updatingWindow.Show();
                             await CurrentSourceManager.FetchModuleList(
                                     source, 
@@ -155,8 +162,6 @@ namespace SokuLauncher.UpdateCenter
                             break;
                         }
                     }
-
-                    updatingWindow.Close();
 
                     List<UpdateFileInfoModel> sourceUpdateInfoList = CurrentUpdater.GetUpdateFileInfosFromSource(source);
                     CurrentUpdater.RefreshAvailable(sourceUpdateInfoList, modsToCheckList);
@@ -178,6 +183,11 @@ namespace SokuLauncher.UpdateCenter
                 else
                 {
                     checkForUpdatesGuidList.Clear();
+                }
+
+                if (selfUpdateError != null)
+                {
+                    ShowMessage(selfUpdateError, MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 return updateList;
             }
@@ -468,11 +478,7 @@ namespace SokuLauncher.UpdateCenter
             }
             catch (Exception ex)
             {
-                ShowMessage(
-                    LanguageService.GetString("UpdateManager-GetAvailableUpdateList-ParsingVersionInfoFailed") + $": {ex}",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
-                return null;
+                throw new Exception(LanguageService.GetString("UpdateManager-GetAvailableUpdateList-ParsingVersionInfoFailed") + ": " + ex.Message);
             }
 
             try
