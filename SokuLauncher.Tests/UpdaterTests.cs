@@ -634,6 +634,23 @@ namespace SokuLauncher.Tests
             CollectionAssert.AreEqual(new[] { Path.Combine(manager.SokuModSourceTempDirPath, "S", "M", "banner.png") }, images);
         }
 
+        [TestMethod]
+        [DataRow("{\"version\":")]
+        [DataRow("")]
+        public void GetUpdateFileInfosFromSource_ModJsonOfTheModLoaderIsBroken_StillFindsUpdates(string modJson)
+        {
+            AddInstalledMod();
+            game.Write("d3d9.dll", "x");
+            game.Write("mod.json", modJson);
+            var source = Source("SokuModLoader");
+            source.Modules.AddRange(Source("M").Modules);
+            var updater = new Updater(game.Path);
+
+            updater.RefreshAvailable(updater.GetUpdateFileInfosFromSource(source));
+
+            CollectionAssert.AreEqual(new[] { "SokuModLoader", "M" }, updater.AvailableUpdateList.Select(x => x.Name).ToArray());
+        }
+
         // Pins the behaviour only: that the mods are scanned just once is not visible from outside.
         [TestMethod]
         public void GetUpdateFileInfosFromSource_FillsInTheLocalStateOfEveryModule()

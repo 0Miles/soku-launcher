@@ -533,16 +533,23 @@ namespace SokuModManager
                         else
                         {
                             var modInfoJsonFilename = Path.Combine(ModManager.SokuDirFullPath, "mod.json");
-                            if (File.Exists(modInfoJsonFilename))
+                            ModInfoModel modLoaderInfo = null;
+                            try
                             {
-                                var json = File.ReadAllText(modInfoJsonFilename, Encoding.UTF8);
-                                var result = JsonConvert.DeserializeObject<ModInfoModel>(json) ?? new ModInfoModel();
-                                updateFileInfo.LocalFileVersion = result.Version;
+                                if (File.Exists(modInfoJsonFilename))
+                                {
+                                    var json = File.ReadAllText(modInfoJsonFilename, Encoding.UTF8);
+                                    modLoaderInfo = JsonConvert.DeserializeObject<ModInfoModel>(json) ?? new ModInfoModel();
+                                }
                             }
-                            else
+                            catch (Exception ex)
                             {
-                                updateFileInfo.LocalFileVersion = ModManager.GetVersionFromDllFileOrVersionTxt(updateFileInfo.LocalFileName).ToString();
+                                // the update replaces the file
+                                Logger.LogError($"Read {modInfoJsonFilename} failed", ex);
                             }
+                            updateFileInfo.LocalFileVersion = modLoaderInfo != null
+                                ? modLoaderInfo.Version
+                                : ModManager.GetVersionFromDllFileOrVersionTxt(updateFileInfo.LocalFileName).ToString();
 
                             updateFileInfo.Installed = true;
                         }
