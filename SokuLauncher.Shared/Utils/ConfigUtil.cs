@@ -78,6 +78,8 @@ namespace SokuLauncher.Shared.Utils
                             addId = true;
                         }
                         repaired |= MergeIniSettings(modSettingGroup);
+                        repaired |= RemoveModLoader(modSettingGroup.EnableMods);
+                        repaired |= RemoveModLoader(modSettingGroup.DisableMods);
                     }
                     if (repaired)
                     {
@@ -186,6 +188,12 @@ namespace SokuLauncher.Shared.Utils
                 // The repaired config is used anyway and saved another time.
                 Logger.LogError("Save repaired config failed", ex);
             }
+        }
+
+        // Older versions could add it to a mod setting when starting the game failed. It is not a mod that can be switched.
+        private static bool RemoveModLoader(List<string> modNames)
+        {
+            return modNames?.RemoveAll(x => string.Equals(x, "SokuModLoader", StringComparison.OrdinalIgnoreCase)) > 0;
         }
 
         // Older versions saved ini settings under the name of the mod, but only applied those under its lower-case name.

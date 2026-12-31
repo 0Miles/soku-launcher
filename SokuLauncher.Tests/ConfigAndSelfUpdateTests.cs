@@ -195,6 +195,27 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        public void ReadConfig_RemovesLeftoverSokuModLoaderFromSettingGroups()
+        {
+            File.WriteAllText(configPath, JsonConvert.SerializeObject(new
+            {
+                SokuDirPath = game.Path,
+                SokuFileName = "th123.exe",
+                SokuModSettingGroups = new[]
+                {
+                    new { Id = "1", EnableMods = new[] { "Giuroll", "SokuModLoader", "SokuModLoader" }, DisableMods = new[] { "SokuModLoader", "Autopunch" } },
+                    new { Id = "2", EnableMods = (string[])null, DisableMods = (string[])null }
+                }
+            }));
+
+            new ConfigUtil().ReadConfig();
+
+            var saved = JObject.Parse(File.ReadAllText(configPath))["SokuModSettingGroups"][0];
+            Assert.AreEqual("Giuroll", string.Join(", ", saved["EnableMods"]));
+            Assert.AreEqual("Autopunch", string.Join(", ", saved["DisableMods"]));
+        }
+
+        [TestMethod]
         public void SaveConfig_ReplacesTheFileAsAWhole()
         {
             File.WriteAllText(configPath, "old");
