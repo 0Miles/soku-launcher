@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -58,6 +59,19 @@ namespace SokuLauncher.Tests
             return manager;
         }
 
+        private void ServeVersionJson(string sha256, params string[] urls)
+        {
+            string links = string.Join(",", urls.Select(x => "{\"Url\":\"" + x + "\"}"));
+            server.Add("version.json", Encoding.UTF8.GetBytes(
+                "[{\"Name\":\"SokuLauncher\",\"FileName\":\"SokuLauncher.exe\",\"Version\":\"99.0.0.0\",\"Compressed\":true,"
+                + (sha256 == null ? "" : "\"Sha256\":\"" + sha256 + "\",") + "\"DownloadLinks\":[" + links + "]}]"));
+        }
+
+        private static string Hash(byte[] content)
+        {
+            using (var sha256 = SHA256.Create()) return string.Concat(sha256.ComputeHash(content).Select(x => x.ToString("x2")));
+        }
+
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr CommandLineToArgvW(string commandLine, out int count);
 
@@ -74,9 +88,7 @@ namespace SokuLauncher.Tests
         [DataRow]
         public async Task SelfUpdate_KeepsTheStartArguments(params string[] args)
         {
-            string url = server.Add("a.zip", LoopbackServer.Zip(("readme.txt", "x")));
-            server.Add("version.json", Encoding.UTF8.GetBytes(
-                "[{\"Name\":\"SokuLauncher\",\"FileName\":\"SokuLauncher.exe\",\"Version\":\"99.0.0.0\",\"Compressed\":true,\"DownloadLinks\":[{\"Url\":\"" + url + "\"}]}]"));
+            ServeVersionJson(null, server.Add("a.zip", LoopbackServer.Zip(("readme.txt", "x"))));
             var manager = await CreateUpdateManager();
             Static.StartupArgs = args;
 
@@ -85,6 +97,36 @@ namespace SokuLauncher.Tests
             Assert.IsFalse(result.Success, "the package has no exe");
             Assert.AreEqual(Static.SelfFileName, File.ReadAllText(StagingFile("replace.txt")));
             CollectionAssert.AreEqual(args, ParseArguments(File.ReadAllText(StagingFile("args.txt"))));
+        }
+
+        [TestMethod]
+        [DataRow(null, "tampered", DisplayName = "no checksum, first link is used")]
+        [DataRow("lower", "good", DisplayName = "checksum does not match the first link")]
+        [DataRow("upper", "good", DisplayName = "checksum in capitals")]
+        public async Task SelfUpdate_UsesTheFirstDownloadThatMatchesTheChecksum(string checksum, string expected)
+        {
+            byte[] good = LoopbackServer.Zip(("SokuLauncher.exe", "good"));
+            string sha256 = checksum == null ? null : checksum == "upper" ? Hash(good).ToUpper() : Hash(good);
+            ServeVersionJson(sha256, server.Add("a.zip", LoopbackServer.Zip(("SokuLauncher.exe", "tampered"))), server.Add("b.zip", good));
+            var info = await (await CreateUpdateManager()).GetAvailableSelfUpdateFileInfo();
+
+            var result = (await new Updater(game.Path).ExecuteUpdates(new List<UpdateFileInfoModel> { info }, null, x => { })).Single();
+
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.AreEqual(expected, File.ReadAllText(StagingFile("SokuLauncher.exe")));
+        }
+
+        [TestMethod]
+        public async Task SelfUpdate_NoDownloadMatchesTheChecksum_FailsAndLeavesNothing()
+        {
+            ServeVersionJson(Hash(new byte[0]), server.Add("a.zip", LoopbackServer.Zip(("SokuLauncher.exe", "tampered"))));
+            var info = await (await CreateUpdateManager()).GetAvailableSelfUpdateFileInfo();
+
+            var result = (await new Updater(game.Path).ExecuteUpdates(new List<UpdateFileInfoModel> { info }, null, x => { })).Single();
+
+            Assert.IsFalse(result.Success);
+            Assert.Contains("SHA-256", result.Message);
+            Assert.IsFalse(File.Exists(StagingFile("SokuLauncher.exe")));
         }
 
         [TestMethod]

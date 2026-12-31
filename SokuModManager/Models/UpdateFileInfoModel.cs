@@ -15,6 +15,7 @@ namespace SokuModManager.Models
         public List<string> ConfigFiles { get; set; }
         public List<SourceModuleVersionDownloadLinkModel> DownloadLinks { get; set; }
         public string Version { get; set; }
+        public string Sha256 { get; set; }
         public bool Compressed { get; set; }
         public string UpdateWorkingDir { get; set; }
         public bool FromLocalArchive { get; set; }

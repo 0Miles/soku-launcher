@@ -10,6 +10,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Security.Policy;
 using System.Text;
 using System.Threading;
@@ -320,6 +321,10 @@ namespace SokuModManager
                         Uri uri = new Uri(downloadLink);
                         string downloadToTempFilePath = Path.Combine(updateFileDir, updateFileInfo.Compressed ? "~package.zip" : Path.GetFileName(uri.LocalPath));
                         await DownloadFile(uri, downloadToTempFilePath, updateFileInfo.Name, token);
+                        if (!string.IsNullOrWhiteSpace(updateFileInfo.Sha256))
+                        {
+                            CheckSha256(downloadToTempFilePath, updateFileInfo.Sha256);
+                        }
 
                         if (updateFileInfo.Compressed)
                         {
@@ -391,6 +396,19 @@ namespace SokuModManager
                             Progress = totalBytes > 0 ? (int?)(downloadedBytes * 100 / totalBytes) : null
                         });
                     }
+                }
+            }
+        }
+
+        private static void CheckSha256(string filePath, string expected)
+        {
+            using (var sha256 = SHA256.Create())
+            using (var stream = File.OpenRead(filePath))
+            {
+                string actual = BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", "");
+                if (!actual.Equals(expected.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("The downloaded file does not match its SHA-256 checksum");
                 }
             }
         }
