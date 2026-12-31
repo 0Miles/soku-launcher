@@ -356,6 +356,8 @@ namespace SokuModManager
             if (uri.IsFile)
             {
                 File.Copy(uri.LocalPath, filePath);
+                // a read-only copy could not be deleted after extracting it
+                File.SetAttributes(filePath, FileAttributes.Normal);
                 return;
             }
 

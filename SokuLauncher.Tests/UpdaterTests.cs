@@ -534,6 +534,20 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        public async Task InstallZip_ReadOnlyArchive_IsInstalled()
+        {
+            string path = game.Write("a.zip", LoopbackServer.Zip(("mod.json", "{\"name\":\"M\",\"main\":\"M.dll\"}"), ("M.dll", "NEW")));
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            try
+            {
+                var updater = new Updater(game.Path);
+
+                AssertInstalled(await updater.ExecuteUpdates(updater.GetUpdateFileInfosFromZip(path)), "M");
+            }
+            finally { File.SetAttributes(path, FileAttributes.Normal); }
+        }
+
+        [TestMethod]
         public async Task InstallZip_AbsoluteWorkingDir_IsRejectedAndNotDeleted()
         {
             string buildFolder = game.Combine("build");
