@@ -471,6 +471,66 @@ namespace SokuLauncher.Tests
             Assert.AreEqual("Not mod package", error.Message);
         }
 
+        [TestMethod]
+        public async Task Update_WildcardConfigFiles_KeepTheUsersFiles()
+        {
+            AddInstalledMod();
+            game.Write("modules/M/macros/a.txt", "user");
+            game.Write("modules/M/macros/common/b.txt", "user");
+
+            var result = await UpdateWithMacros();
+
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+            Assert.AreEqual("user", game.Read("modules/M/macros/a.txt"));
+            Assert.AreEqual("user", game.Read("modules/M/macros/common/b.txt"));
+            Assert.AreEqual("default", game.Read("modules/M/macros/new.txt"));
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Update_WildcardConfigFiles_WorkWithoutALocalFolder(bool installed)
+        {
+            if (installed) AddInstalledMod();
+
+            var result = await UpdateWithMacros();
+
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.AreEqual("default", game.Read("modules/M/macros/a.txt"));
+        }
+
+        private async Task<UpdateResultModel> UpdateWithMacros()
+        {
+            string url = server.Add("a.zip", LoopbackServer.Zip(
+                ("M/M.dll", "NEW"), ("M/macros/a.txt", "default"), ("M/macros/common/b.txt", "default"), ("M/macros/new.txt", "default")));
+            var source = Source("M", ("github", url));
+            source.Modules.Single().RecommendedVersion.ConfigFiles = new List<string> { "macros/*" };
+            var updater = new Updater(game.Path);
+            return (await updater.ExecuteUpdates(updater.GetUpdateFileInfosFromSource(source))).Single();
+        }
+
+        [TestMethod]
+        [DataRow("*")]
+        [DataRow("*.*")]
+        [DataRow("*.json")]
+        public async Task Update_BroadWildcardConfigFiles_DoNotKeepTheOldMod(string pattern)
+        {
+            game.AddMod("M", "{\"name\":\"M\",\"main\":\"M.dll\",\"version\":\"1\"}");
+            game.Write("modules/M/user.json", "user");
+            string url = server.Add("a.zip", LoopbackServer.Zip(
+                ("M/M.dll", "NEW"), ("M/mod.json", "{\"name\":\"M\",\"main\":\"M.dll\",\"version\":\"2\"}"), ("M/user.json", "default")));
+            var source = Source("M", ("github", url));
+            source.Modules.Single().RecommendedVersion.ConfigFiles = new List<string> { pattern };
+            var updater = new Updater(game.Path);
+
+            var result = (await updater.ExecuteUpdates(updater.GetUpdateFileInfosFromSource(source))).Single();
+
+            Assert.IsTrue(result.Success, result.Message);
+            Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+            StringAssert.Contains(game.Read("modules/M/mod.json"), "\"2\"");
+            Assert.AreEqual("user", game.Read("modules/M/user.json"));
+        }
         // Intentional: any difference in the version text is offered, including older versions.
         [TestMethod]
         [DataRow("1.0.0.0", "1.0.0.0", false)]

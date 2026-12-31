@@ -413,7 +413,7 @@ namespace SokuModManager
             // backup config files
             if (updateFileInfo.ConfigFiles != null)
             {
-                foreach (string fileName in updateFileInfo.ConfigFiles)
+                foreach (string fileName in updateFileInfo.ConfigFiles.SelectMany(x => ExpandWildcard(updateFileInfo.LocalFileDir, x)))
                 {
                     string localFileName = Path.Combine(updateFileInfo.LocalFileDir, fileName);
                     string tempFileName = Path.Combine(updateWorkingDir, fileName);
@@ -462,6 +462,27 @@ namespace SokuModManager
                 // the mod is installed at this point
                 Logger.LogError("Clear update temp failed", ex);
             }
+        }
+
+        // "macros/*" stands for all files the user has in macros and its subfolders.
+        // The old dlls and mod.json never belong to them, otherwise "*" would undo the update.
+        private static IEnumerable<string> ExpandWildcard(string directoryPath, string fileName)
+        {
+            string pattern = Path.GetFileName(fileName);
+            if (!pattern.Contains("*") && !pattern.Contains("?"))
+            {
+                return new[] { fileName };
+            }
+
+            string subDirectory = Path.GetDirectoryName(fileName);
+            var directory = new DirectoryInfo(Path.Combine(directoryPath, subDirectory));
+            if (!directory.Exists)
+            {
+                return new string[0];
+            }
+            return directory.GetFiles(pattern, SearchOption.AllDirectories)
+                .Select(x => Path.Combine(subDirectory, x.FullName.Substring(directory.FullName.Length).TrimStart(Path.DirectorySeparatorChar)))
+                .Where(x => !x.Equals("mod.json", StringComparison.OrdinalIgnoreCase) && !Path.GetExtension(x).Equals(".dll", StringComparison.OrdinalIgnoreCase));
         }
 
         // a mod whose mod.json names another file as its main file is not listed at all
