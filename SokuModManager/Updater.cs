@@ -138,49 +138,78 @@ namespace SokuModManager
 
         public List<UpdateFileInfoModel> GetUpdateFileInfosFromZip(string path)
         {
-            string fileName = Path.GetFileName(path);
+            var updateFileInfos = new List<UpdateFileInfoModel>();
 
             using (ZipArchive zip = ZipFile.OpenRead(path))
             {
+                // Packages may also contain the manifests of bundled mods, or the version.json of a source, which has no name.
+                var manifests = zip.Entries
+                    .Where(x => x.Name.ToLower() == "version.json" || x.Name.ToLower() == "mod.json")
+                    .OrderBy(x => x.FullName.Count(c => c == '/' || c == '\\'))
+                    .ThenBy(x => x.Name.ToLower() == "version.json" ? 0 : 1);
 
-                var localArchiveUri = new Uri(path).AbsoluteUri;
-                ZipArchiveEntry updateFileInfosJsonFile = zip.Entries.FirstOrDefault(x => x.FullName.ToLower().EndsWith("version.json") || x.FullName.ToLower().EndsWith("mod.json"));
-                if (updateFileInfosJsonFile != null)
+                foreach (ZipArchiveEntry manifest in manifests)
                 {
-                    string archiveUpdateFileDirname = Path.GetDirectoryName(updateFileInfosJsonFile.FullName);
-
-                    using (Stream stream = updateFileInfosJsonFile.Open())
-                    {
-
-                        StreamReader reader = new StreamReader(stream);
-                        var updateFileInfosJsonString = reader.ReadToEnd();
-                        List<UpdateFileInfoModel> updateFileInfos = new List<UpdateFileInfoModel>();
-
-                        try
-                        {
-                            UpdateFileInfoModel singleModel = JsonConvert.DeserializeObject<UpdateFileInfoModel>(updateFileInfosJsonString);
-                            updateFileInfos.Add(singleModel);
-                        }
-                        catch
-                        {
-                            updateFileInfos = JsonConvert.DeserializeObject<List<UpdateFileInfoModel>>(updateFileInfosJsonString);
-                        }
-
-                        foreach (var updateFileInfo in updateFileInfos ?? new List<UpdateFileInfoModel>())
-                        {
-                            updateFileInfo.LocalArchiveUri = localArchiveUri;
-                            updateFileInfo.UpdateWorkingDir = Path.Combine(archiveUpdateFileDirname, updateFileInfo.UpdateWorkingDir);
-                        }
-
-                        CompleteLocalModuleInfo(updateFileInfos);
-                        return updateFileInfos;
-                    }
-                }
-                else
-                {
-                    throw new Exception("Not mod package");
+                    updateFileInfos = ReadPackageManifest(manifest);
+                    if (updateFileInfos.Count > 0) break;
                 }
             }
+
+            if (updateFileInfos.Count == 0)
+            {
+                throw new Exception("Not mod package");
+            }
+
+            foreach (var updateFileInfo in updateFileInfos)
+            {
+                updateFileInfo.LocalArchiveUri = new Uri(path).AbsoluteUri;
+                if (updateFileInfo.FromLocalArchive)
+                {
+                    // left over when the same archive was opened before
+                    DeleteDirectory(GetUpdateFileDir(updateFileInfo));
+                }
+            }
+
+            CompleteLocalModuleInfo(updateFileInfos);
+            return updateFileInfos;
+        }
+
+        private static List<UpdateFileInfoModel> ReadPackageManifest(ZipArchiveEntry manifest)
+        {
+            JToken json;
+            using (var reader = new StreamReader(manifest.Open()))
+            {
+                json = ParseJson(reader.ReadToEnd());
+            }
+
+            var updateFileInfos = new List<UpdateFileInfoModel>();
+            foreach (var item in (json as JArray ?? new JArray(json)).OfType<JObject>())
+            {
+                var updateFileInfo = item.ToObject<UpdateFileInfoModel>();
+                if (string.IsNullOrWhiteSpace(updateFileInfo.Name)) continue;
+
+                if (string.IsNullOrWhiteSpace(updateFileInfo.FileName))
+                {
+                    updateFileInfo.FileName = (string)item.GetValue("main", StringComparison.OrdinalIgnoreCase) ?? "";
+                }
+                if (updateFileInfo.DownloadLinks == null || updateFileInfo.DownloadLinks.Count == 0)
+                {
+                    updateFileInfo.FromLocalArchive = true;
+                }
+                if (updateFileInfo.FromLocalArchive)
+                {
+                    updateFileInfo.Compressed = true;
+                }
+                updateFileInfo.UpdateWorkingDir = Path.Combine(Path.GetDirectoryName(manifest.FullName), updateFileInfo.UpdateWorkingDir ?? "");
+                updateFileInfos.Add(updateFileInfo);
+            }
+            return updateFileInfos;
+        }
+
+        // keeps date-like texts as they are
+        private static JToken ParseJson(string json)
+        {
+            return JsonConvert.DeserializeObject<JToken>(json, new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
         }
 
         public List<UpdateFileInfoModel> GetUpdateFileInfosFromSource(SourceModel source)
@@ -249,18 +278,22 @@ namespace SokuModManager
             }
         }
 
+        private string GetUpdateFileDir(UpdateFileInfoModel updateFileInfo)
+        {
+            // the name of an archive can be too long for a path below the temp folder
+            return Path.Combine(sokuModUpdateTempDirPath, updateFileInfo.FromLocalArchive ? "zip-" + updateFileInfo.LocalArchiveUri.GetHashCode().ToString("x8") : updateFileInfo.Name);
+        }
+
         public async Task DownloadAndExtractFile(UpdateFileInfoModel updateFileInfo, CancellationToken? cancellationToken = null)
         {
             var token = cancellationToken ?? CancellationToken.None;
             try
             {
                 List<string> downloadLinks;
-                string updateFileDir;
+                string updateFileDir = GetUpdateFileDir(updateFileInfo);
 
                 if (updateFileInfo.FromLocalArchive)
                 {
-                    string localArchiveName = Path.GetFileNameWithoutExtension(updateFileInfo.LocalArchiveUri);
-                    updateFileDir = Path.Combine(sokuModUpdateTempDirPath, localArchiveName);
                     if (Directory.Exists(updateFileDir))
                     {
                         return;
@@ -271,7 +304,6 @@ namespace SokuModManager
                 {
                     if (updateFileInfo.DownloadLinks == null || updateFileInfo.DownloadLinks.Count == 0) throw new Exception("No download link");
                     downloadLinks = updateFileInfo.DownloadLinks.Select(x => x.Url).ToList();
-                    updateFileDir = Path.Combine(sokuModUpdateTempDirPath, updateFileInfo.Name);
                 }
 
                 Exception lastError = null;
@@ -283,7 +315,9 @@ namespace SokuModManager
                         DeleteDirectory(updateFileDir);
                         Directory.CreateDirectory(updateFileDir);
 
-                        string downloadToTempFilePath = await DownloadToDirectory(downloadLink, updateFileDir, updateFileInfo.Name, token);
+                        Uri uri = new Uri(downloadLink);
+                        string downloadToTempFilePath = Path.Combine(updateFileDir, updateFileInfo.Compressed ? "~package.zip" : Path.GetFileName(uri.LocalPath));
+                        await DownloadFile(uri, downloadToTempFilePath, updateFileInfo.Name, token);
 
                         if (updateFileInfo.Compressed)
                         {
@@ -316,15 +350,12 @@ namespace SokuModManager
             }
         }
 
-        private async Task<string> DownloadToDirectory(string downloadLink, string directoryPath, string target, CancellationToken token)
+        private async Task DownloadFile(Uri uri, string filePath, string target, CancellationToken token)
         {
-            Uri uri = new Uri(downloadLink);
-            string filePath = Path.Combine(directoryPath, Path.GetFileName(uri.LocalPath));
-
             if (uri.IsFile)
             {
                 File.Copy(uri.LocalPath, filePath);
-                return filePath;
+                return;
             }
 
             using (HttpClient client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
@@ -358,7 +389,6 @@ namespace SokuModManager
                     }
                 }
             }
-            return filePath;
         }
 
         public void CopyAndReplaceFile(UpdateFileInfoModel updateFileInfo)
@@ -368,17 +398,7 @@ namespace SokuModManager
                 Status = UpdaterStatus.CopyingFiles,
                 Target = updateFileInfo.Name
             });
-            string updateFileDir;
-            if (updateFileInfo.FromLocalArchive)
-            {
-                string localArchiveName = Path.GetFileNameWithoutExtension(updateFileInfo.LocalArchiveUri);
-                updateFileDir = Path.Combine(sokuModUpdateTempDirPath, localArchiveName);
-            }
-            else
-            {
-                updateFileDir = Path.Combine(sokuModUpdateTempDirPath, updateFileInfo.Name);
-            }
-
+            string updateFileDir = GetUpdateFileDir(updateFileInfo);
             string updateWorkingDir = updateFileDir;
             if (!string.IsNullOrWhiteSpace(updateFileInfo.UpdateWorkingDir))
             {
@@ -447,10 +467,8 @@ namespace SokuModManager
         // a mod whose mod.json names another file as its main file is not listed at all
         private static void ChangeModJsonMain(string modJsonFileName, string mainFileName)
         {
-            // keep date-like texts as they are
-            var settings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
-            var modJson = JsonConvert.DeserializeObject<JObject>(File.ReadAllText(modJsonFileName, Encoding.UTF8), settings);
-            if (modJson == null) return;
+            if (!(ParseJson(File.ReadAllText(modJsonFileName, Encoding.UTF8)) is JObject modJson)) return;
+
             string key = modJson.Property("main", StringComparison.OrdinalIgnoreCase)?.Name ?? "main";
             modJson[key] = mainFileName;
             File.WriteAllText(modJsonFileName, modJson.ToString());

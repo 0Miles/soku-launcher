@@ -5,6 +5,7 @@ using SokuLauncher.UpdateCenter;
 using SokuModManager;
 using SokuModManager.Models;
 using SokuModManager.Models.Source;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -301,6 +302,101 @@ namespace SokuLauncher.Tests
             Assert.AreEqual("NEW", File.ReadAllText(mod.FullPath));
             Assert.IsTrue(mod.Enabled);
             Assert.Contains("2024-01-02T03:04:05Z", game.Read("modules/TrialMode/mod.json"), "other fields stay as they are");
+        }
+
+        private async Task<List<UpdateResultModel>> InstallZip(Updater updater, string fileName, params (string Name, string Content)[] entries)
+        {
+            string path = game.Write(fileName, LoopbackServer.Zip(entries));
+            return await updater.ExecuteUpdates(updater.GetUpdateFileInfosFromZip(path));
+        }
+
+        private static void AssertInstalled(List<UpdateResultModel> results, params string[] names)
+        {
+            Assert.IsTrue(results.All(x => x.Success), string.Join("\n", results.Select(x => x.Message)));
+            CollectionAssert.AreEqual(names, results.Select(x => x.Name).ToArray());
+        }
+
+        [TestMethod]
+        [DataRow("M/mod.json", "{\"name\":\"M\",\"main\":\"M.dll\",\"version\":\"1.0\"}")]
+        [DataRow("M/mod.json", "{\"name\":\"M\",\"main\":\"M.dll\",\"version\":\"1.0\",\"fileName\":\"M.dll\",\"updateWorkingDir\":\".\",\"fromLocalArchive\":true,\"compressed\":true}")]
+        [DataRow("version.json", "{\"Name\":\"M\",\"FileName\":\"M.dll\",\"Version\":\"1.0\",\"UpdateWorkingDir\":\"M\"}")]
+        [DataRow("version.json", "[{\"Name\":\"M\",\"FileName\":\"M.dll\",\"Version\":\"1.0\",\"UpdateWorkingDir\":\"./M\"}]")]
+        public async Task InstallZip_AcceptsTheKnownManifests(string manifest, string json)
+        {
+            AssertInstalled(await InstallZip(new Updater(game.Path), "a.zip", (manifest, json), ("M/M.dll", "NEW")), "M");
+
+            Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+        }
+
+        [TestMethod]
+        public async Task InstallZip_UsesTheOutermostManifestThatNamesAMod()
+        {
+            var results = await InstallZip(new Updater(game.Path), "a.zip",
+                ("M/lib/Other/mod.json", "{\"name\":\"Other\",\"main\":\"Other.dll\"}"),
+                ("M/lib/Other/Other.dll", "OTHER"),
+                ("conversion.json", "{\"name\":\"Wrong\"}"),
+                ("version.json", "{\"version\":\"1.0\",\"main\":\"M.dll\",\"downloadLinks\":[{\"type\":\"github\",\"url\":\"http://127.0.0.1:1/x.zip\"}]}"),
+                ("M/mod.json", "{\"name\":\"M\",\"main\":\"M.dll\",\"version\":\"1.0\"}"),
+                ("M/M.dll", "NEW"));
+
+            AssertInstalled(results, "M");
+            Assert.AreEqual("NEW", game.Read("modules/M/M.dll"));
+        }
+
+        [TestMethod]
+        public async Task InstallZip_TwoModsInOneArchive_InstallsBoth()
+        {
+            var results = await InstallZip(new Updater(game.Path), "a.zip",
+                ("version.json", "[{\"Name\":\"A\",\"FileName\":\"A.dll\",\"UpdateWorkingDir\":\"A\"},{\"Name\":\"B\",\"FileName\":\"B.dll\",\"UpdateWorkingDir\":\"B\"}]"),
+                ("A/A.dll", "a"), ("B/B.dll", "b"));
+
+            AssertInstalled(results, "A", "B");
+            Assert.AreEqual("a", game.Read("modules/A/A.dll"));
+            Assert.AreEqual("b", game.Read("modules/B/B.dll"));
+        }
+
+        [TestMethod]
+        public async Task InstallZip_WithDownloadLinks_StillDownloads()
+        {
+            string url = server.Add("b.zip", LoopbackServer.Zip(("M.dll", "FROM LINK")));
+
+            var results = await InstallZip(new Updater(game.Path), "a.zip",
+                ("version.json", "{\"Name\":\"M\",\"FileName\":\"M.dll\",\"Compressed\":true,\"DownloadLinks\":[{\"Type\":\"github\",\"Url\":\"" + url + "\"}]}"));
+
+            AssertInstalled(results, "M");
+            Assert.AreEqual("FROM LINK", game.Read("modules/M/M.dll"));
+        }
+
+        [TestMethod]
+        public async Task InstallZip_SameArchiveNameAgain_InstallsTheNewContent()
+        {
+            var updater = new Updater(game.Path);
+            string modJson = "{\"name\":\"M\",\"main\":\"M.dll\",\"configFiles\":[\"M.ini\"],\"updateWorkingDir\":\".\",\"fromLocalArchive\":true,\"compressed\":true,\"fileName\":\"M.dll\"}";
+            await InstallZip(updater, "a.zip", ("M/mod.json", modJson), ("M/M.dll", "1"), ("M/M.ini", "x"));
+
+            AssertInstalled(await InstallZip(updater, "a.zip", ("M/mod.json", modJson), ("M/M.dll", "2"), ("M/M.ini", "x")), "M");
+
+            Assert.AreEqual("2", game.Read("modules/M/M.dll"));
+        }
+
+        [TestMethod]
+        public async Task InstallZip_LongChineseArchiveName_IsInstalled()
+        {
+            string name = new string('模', 30) + ".zip";
+
+            var results = await InstallZip(new Updater(game.Path), name, ("M/mod.json", "{\"name\":\"M\",\"main\":\"M.dll\",\"fileName\":\"M.dll\",\"updateWorkingDir\":\".\",\"fromLocalArchive\":true,\"compressed\":true}"), ("M/M.dll", "NEW"));
+
+            AssertInstalled(results, "M");
+        }
+
+        [TestMethod]
+        public void GetUpdateFileInfosFromZip_WithoutManifest_IsRejected()
+        {
+            string path = game.Write("a.zip", LoopbackServer.Zip(("M/M.dll", "NEW"), ("M/conversion.json", "{\"name\":\"M\"}")));
+
+            var error = Assert.ThrowsExactly<Exception>(() => new Updater(game.Path).GetUpdateFileInfosFromZip(path));
+
+            Assert.AreEqual("Not mod package", error.Message);
         }
 
         // Intentional: any difference in the version text is offered, including older versions.
