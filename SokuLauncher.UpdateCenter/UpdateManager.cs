@@ -433,7 +433,7 @@ namespace SokuLauncher.UpdateCenter
             if (updateFileInfo.Name == "SokuLauncher")
             {
                 File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "replace.txt"), Static.SelfFileName);
-                File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "args.txt"), string.Join(" ", Static.StartupArgs));
+                File.WriteAllText(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "args.txt"), SelfUpdate.JoinArguments(Static.StartupArgs));
                 File.Move(Path.Combine(UpdateTempDirPath, updateFileInfo.Name, updateFileInfo.FileName), Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "Updater.exe"));
                 UpdateSokuLauncherFilePath = Path.Combine(UpdateTempDirPath, updateFileInfo.Name, "Updater.exe");
             }
