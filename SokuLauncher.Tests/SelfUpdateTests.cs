@@ -8,10 +8,14 @@ using SokuModManager.Models;
 using SokuModManager.Models.Source;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -161,6 +165,84 @@ namespace SokuLauncher.Tests
             await new Updater(game.Path).ExecuteUpdates(new List<UpdateFileInfoModel> { launcher, Item("sokulauncher", "mod") }, null, x => { });
 
             Assert.AreEqual("launcher", File.ReadAllText(StagingFile("SokuLauncher.exe")));
+        }
+
+        // Every process with the name of the launcher is closed, so the name must not be a real one.
+        private string CreateLauncher()
+        {
+            return game.Write($"Launcher {Guid.NewGuid():N}.exe", "old");
+        }
+
+        private static void MustNotElevate()
+        {
+            Assert.Fail("asked for administrator rights");
+        }
+
+        private static void DenyWriting(string file, AccessControlModification modification)
+        {
+            var security = File.GetAccessControl(file);
+            security.ModifyAccessRule(modification, new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.Write, AccessControlType.Deny), out _);
+            File.SetAccessControl(file, security);
+        }
+
+        [TestMethod]
+        public void Replace_LauncherStillRunning_IsClosedAndReplacedWithoutElevation()
+        {
+            string launcher = CreateLauncher();
+            File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), launcher, true);
+            using (var running = Process.Start(new ProcessStartInfo(launcher, "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true }))
+            {
+                try
+                {
+                    SelfUpdate.Replace(game.Write("Updater.exe", "new"), launcher, MustNotElevate);
+
+                    Assert.IsTrue(running.HasExited);
+                    Assert.AreEqual("new", File.ReadAllText(launcher));
+                }
+                finally
+                {
+                    if (!running.HasExited) running.Kill();
+                    running.WaitForExit();
+                }
+            }
+        }
+
+        [TestMethod]
+        [DataRow(true, "new")]
+        [DataRow(false, "old")]
+        public void Replace_WritingIsDenied_AsksForAdministratorRights(bool accepted, string expected)
+        {
+            string launcher = CreateLauncher();
+            string update = game.Write("Updater.exe", "new");
+            DenyWriting(launcher, AccessControlModification.Add);
+            int requests = 0;
+            try
+            {
+                SelfUpdate.Replace(update, launcher, () =>
+                {
+                    requests++;
+                    if (!accepted) throw new Win32Exception(1223);
+                    DenyWriting(launcher, AccessControlModification.Remove);
+                    SelfUpdate.Replace(update, launcher);
+                });
+            }
+            finally
+            {
+                DenyWriting(launcher, AccessControlModification.Remove);
+            }
+
+            Assert.AreEqual(1, requests);
+            Assert.AreEqual(expected, File.ReadAllText(launcher));
+        }
+
+        [TestMethod]
+        public void Replace_LauncherIsInUse_FailsWithoutElevation()
+        {
+            string launcher = CreateLauncher();
+            using (new FileStream(launcher, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.ThrowsExactly<IOException>(() => SelfUpdate.Replace(game.Write("Updater.exe", "new"), launcher, MustNotElevate));
+            }
         }
     }
 }

@@ -23,6 +23,7 @@ namespace SokuLauncher.UpdateCenter
     public class UpdateManager
     {
         private const string SELF_UPDATE_VERSION_INFO_URL = "https://soku.latte.today/version.json";
+        private const string REPLACE_ARGUMENT = "--replace";
         private const string MOD_VERSION_FILENAME_SUFFIX = ".version.txt";
 
         private readonly string UpdateTempDirPath = Path.Combine(Path.GetTempPath(), "SokuModUpdate");
@@ -380,8 +381,7 @@ namespace SokuLauncher.UpdateCenter
                         var processInfo = new ProcessStartInfo
                         {
                             UseShellExecute = true,
-                            FileName = UpdateSokuLauncherFilePath,
-                            Verb = "runas"
+                            FileName = UpdateSokuLauncherFilePath
                         };
 
                         try
@@ -582,42 +582,36 @@ namespace SokuLauncher.UpdateCenter
             return new Version(major, minor, build, revision);
         }
 
+        // Updater.exe is the new version of the launcher. Every released version starts it without arguments, with replace.txt
+        // and args.txt in the current directory, and older ones with administrator rights. They must stay able to update.
         public static async Task CheckSelfIsUpdating()
         {
             string selfName = Path.GetFileNameWithoutExtension(Static.SelfFileName);
 
             if (selfName == "Updater")
             {
+                if (Static.StartupArgs.Length == 2 && Static.StartupArgs[0] == REPLACE_ARGUMENT)
+                {
+                    ReplaceLauncher(() => SelfUpdate.Replace(Static.SelfFileName, Static.StartupArgs[1]));
+                    Environment.Exit(0);
+                }
+
                 string replaceTargetPath = File.ReadAllText("replace.txt");
 
+                // closing the window must not end the process before the launcher is started again
+                Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 UpdatingWindow updatingWindow = new UpdatingWindow
                 {
                     UpdateManager = null,
                     IsIndeterminate = true,
+                    Topmost = false, // it would cover the error message
                     Status = LanguageService.GetString("UpdateManager-CheckSelfIsUpdating-WaitProcessClose")
                 };
 
                 updatingWindow.Show();
 
-                await Task.Delay(100);
-
-                string sokuLauncherProcessName = Path.GetFileNameWithoutExtension(replaceTargetPath);
-
-                bool hasSameProcess;
-                do
-                {
-                    await Task.Delay(1000);
-                    hasSameProcess = false;
-                    var runningProcesses = Process.GetProcesses();
-                    foreach (Process process in runningProcesses)
-                    {
-                        if (process.ProcessName == sokuLauncherProcessName)
-                        {
-                            process.Kill();
-                            hasSameProcess = true;
-                        }
-                    }
-                } while (hasSameProcess);
+                // normally the old launcher ends by itself
+                await Task.Delay(1000);
 
                 updatingWindow.Status = LanguageService.GetString("UpdateManager-Updating") + "...";
 
@@ -630,12 +624,40 @@ namespace SokuLauncher.UpdateCenter
                     }
                     catch
                     { }
-                    File.Copy(Static.SelfFileName, replaceTargetPath, true);
+                    ReplaceLauncher(() => SelfUpdate.Replace(Static.SelfFileName, replaceTargetPath, () => ReplaceElevated(replaceTargetPath)));
 
                     Directory.SetCurrentDirectory(Path.GetDirectoryName(replaceTargetPath));
                     Process.Start(new ProcessStartInfo { FileName = replaceTargetPath, UseShellExecute = true, Arguments = args });
                     Environment.Exit(0);
                 });
+            }
+        }
+
+        // A second copy of this process gets the administrator rights, so that the launcher and the game run without them.
+        private static void ReplaceElevated(string replaceTargetPath)
+        {
+            using (var process = Process.Start(new ProcessStartInfo
+            {
+                UseShellExecute = true,
+                FileName = Static.SelfFileName,
+                Arguments = SelfUpdate.JoinArguments(new[] { REPLACE_ARGUMENT, replaceTargetPath }),
+                Verb = "runas"
+            }))
+            {
+                process.WaitForExit();
+            }
+        }
+
+        // After a failure the old launcher is still there and is started again.
+        private static void ReplaceLauncher(Action replace)
+        {
+            try
+            {
+                replace();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, LanguageService.GetString("UpdateManager-MessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }
