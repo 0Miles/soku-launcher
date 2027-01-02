@@ -64,6 +64,7 @@
     <Compile Include="Models\UpdateFileInfoModel.cs" />
     <Compile Include="Models\UpdateResultModel.cs" />
     <Compile Include="ModManager.cs" />
+    <Compile Include="PathGuard.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SourceConfigManager.cs" />
     <Compile Include="SourceManager.cs" />

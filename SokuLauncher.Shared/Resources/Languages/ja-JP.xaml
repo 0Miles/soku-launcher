@@ -39,6 +39,7 @@
     <system:String x:Key="UpdateManager-Updating">更新中</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-UpdateSelectionWindow-Desc">次のモジュールに更新があります。更新するモジュールを確認してください</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-Completed">更新が完了しました</system:String>
+    <system:String x:Key="UpdateManager-ExecuteUpdates-Failed">次のモジュールのインストールまたは更新に失敗しました：</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-AllLatest">すべてのモジュールが最新バージョンに更新されました</system:String>
     <system:String x:Key="UpdateManager-CheckForInstallable-UpdateSelectionWindow-Desc">次のモジュールが不足しています。ゲームが正常に動作するようにインストールしてください</system:String>
     <system:String x:Key="UpdateManager-GetVersionInfoJson-Message">バージョン情報を確認中...</system:String>

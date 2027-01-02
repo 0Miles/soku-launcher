@@ -1005,21 +1005,7 @@ namespace SokuLauncher.Controls
                     ViewModel.ModManager.Refresh();
                     ViewModel.ModManager.LoadSWRSToysSetting();
 
-                    if (updateList.Any(x => x.Installed == false))
-                    {
-                        if (MessageBox.Show(
-                                LanguageService.GetString("UpdateManager-NewModInstalled"),
-                                LanguageService.GetString("UpdateManager-MessageBox-Title"),
-                                MessageBoxButton.YesNo,
-                                MessageBoxImage.Question) == MessageBoxResult.Yes)
-                        {
-                            foreach (var mod in updateList.Where(x => x.Installed == false).ToList())
-                            {
-                                ViewModel.ModManager.ChangeModEnabled(mod.Name, true);
-                            }
-                            ViewModel.ModManager.SaveSWRSToysIni();
-                        }
-                    }
+                    updatesManager.AskToEnableNewMods(updateList);
 
                     ViewModel.ModInfoList = ModInfoViewModel.CreateList(ViewModel.ModManager, ViewModel.ModInfoList);
                     ConfigModListUserControl.SearchMod();
