@@ -24,7 +24,7 @@ namespace SokuLauncher.Tests.Support
             // Loopback requests must not go through a system proxy.
             WebRequest.DefaultWebProxy = null;
 
-            // Logger creates log.txt in the current directory from its static constructor.
+            // Logger writes log.txt to the current directory.
             Directory.SetCurrentDirectory(SuiteRoot);
             Logger.LogInformation("Test run started");
         }

@@ -104,7 +104,14 @@ namespace SokuLauncher.Controls
                     ViewModel.SokuFileName = selectedFileName;
                     GetSokuFileIcon();
 
-                    ViewModel.ModManager.ChangeSokuDir(Path.GetFullPath(Path.Combine(Static.SelfFileDir, ViewModel.SokuDirPath)));
+                    try
+                    {
+                        ViewModel.ModManager.ChangeSokuDir(Path.GetFullPath(Path.Combine(Static.SelfFileDir, ViewModel.SokuDirPath)));
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
                     ViewModel.UpdateModsPathInfo();
                     ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(
                         ViewModel.ModManager.ModInfoList
@@ -134,23 +141,36 @@ namespace SokuLauncher.Controls
         {
             try
             {
+                if (!ViewModel.ModManager.IsLoaded)
+                {
+                    throw new Exception(LanguageService.GetString("ConfigWindow-ModSettingsNotRead"));
+                }
+
+                bool hasModToBeDeleted = ViewModel.ModManager.ToBeDeletedDirList.Count > 0;
+                if (hasModToBeDeleted && !ConfirmDelete())
+                {
+                    return;
+                }
+
                 foreach (var modInfoViewModel in ViewModel.ModInfoList)
                 {
                     ViewModel.ModManager.ChangeModEnabled(modInfoViewModel.Name, modInfoViewModel.Enabled);
                 }
-                ViewModel.ModManager.SaveSWRSToysIni();
 
-                if (ViewModel.ModManager.ToBeDeletedDirList.Count > 0)
+                // Delete before saving, so that the setting files no longer list the deleted mods.
+                if (hasModToBeDeleted)
                 {
                     try
                     {
                         ViewModel.ModManager.ExecuteDelete();
-                        ViewModel.ModManager.Refresh();
-                        ViewModel.ModManager.LoadSWRSToysSetting();
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(LanguageService.GetString("ConfigWindow-DeleteFailed") + ": " + ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        MessageBox.Show(
+                            LanguageService.GetString("ConfigWindow-DeleteFailed") + ":" + Environment.NewLine
+                                + ex.Message + Environment.NewLine + Environment.NewLine
+                                + LanguageService.GetString("ConfigWindow-DeleteFailed-Hint"),
+                            LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                     ViewModel.ModInfoList = new ObservableCollection<ModInfoViewModel>(ViewModel.ModManager.ModInfoList
                         .Select(x => new ModInfoViewModel()
@@ -168,6 +188,7 @@ namespace SokuLauncher.Controls
                     );
                     ConfigModListUserControl.SearchMod();
                 }
+                ViewModel.ModManager.SaveSWRSToysIni();
 
                 string coverDir = Path.Combine(Static.LocalDirPath, "Cover");
                 Directory.CreateDirectory(coverDir);
@@ -209,6 +230,21 @@ namespace SokuLauncher.Controls
             {
                 MessageBox.Show(LanguageService.GetString("ConfigWindow-SaveConfigFailed") + ": " + ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        private bool ConfirmDelete()
+        {
+            string message = string.Format(
+                LanguageService.GetString("ConfigWindow-DeleteConfirm-Message"),
+                string.Join(Environment.NewLine, ViewModel.ModManager.ToBeDeletedDirList),
+                string.Join(Environment.NewLine, ViewModel.ModManager.GetModsToBeDeleted().Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase)));
+
+            return MessageBox.Show(
+                message,
+                LanguageService.GetString("ModListUserControl-Delete"),
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Warning,
+                MessageBoxResult.Cancel) == MessageBoxResult.OK;
         }
 
         private void SokuModSettingGroupsListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -822,14 +858,32 @@ namespace SokuLauncher.Controls
             }
         }
 
-        private void ModListUserControl_ModDeleted(object modDir, RoutedEventArgs arg2)
+        private void ModListUserControl_ModDeleted(object modFullPath, RoutedEventArgs arg2)
         {
-            ViewModel.ModManager.ToBeDeletedDirList.Add(modDir as string);
-            ViewModel.Saveable = true;
+            var modInfo = ViewModel.ModManager.ModInfoList.FirstOrDefault(x => x.FullPath == modFullPath as string);
+            if (modInfo != null)
+            {
+                ViewModel.ModManager.AddModToBeDeleted(modInfo);
+                RefreshToBeDeletedMarks();
+            }
         }
-        private void ModListUserControl_ModUndeleted(object modDir, RoutedEventArgs arg2)
+        private void ModListUserControl_ModUndeleted(object modFullPath, RoutedEventArgs arg2)
         {
-            ViewModel.ModManager.ToBeDeletedDirList.Remove(modDir as string);
+            var modInfo = ViewModel.ModManager.ModInfoList.FirstOrDefault(x => x.FullPath == modFullPath as string);
+            if (modInfo != null)
+            {
+                ViewModel.ModManager.RemoveModToBeDeleted(modInfo);
+                RefreshToBeDeletedMarks();
+            }
+        }
+
+        private void RefreshToBeDeletedMarks()
+        {
+            var toBeDeletedPaths = ViewModel.ModManager.GetModsToBeDeleted().Select(x => x.FullPath).ToList();
+            foreach (var modInfo in ViewModel.ModInfoList)
+            {
+                modInfo.ToBeDeleted = toBeDeletedPaths.Contains(modInfo.FullPath);
+            }
             ViewModel.Saveable = true;
         }
 
@@ -933,6 +987,19 @@ namespace SokuLauncher.Controls
         private async void ConfigModListUserControl_DownloadButtonClick(object arg1, RoutedEventArgs arg2)
         {
             installingMod = true;
+            try
+            {
+                await DownloadInstallableMods();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            installingMod = false;
+        }
+
+        private async Task DownloadInstallableMods()
+        {
             ConfigUtil configUtil = new ConfigUtil
             {
                 Config = new ConfigModel
@@ -1020,7 +1087,6 @@ namespace SokuLauncher.Controls
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
-            installingMod = false;
         }
 
         private async Task InsatllModFromFile(string filename)

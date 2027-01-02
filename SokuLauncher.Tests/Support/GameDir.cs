@@ -1,5 +1,7 @@
 using System;
+using System.ComponentModel;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace SokuLauncher.Tests.Support
@@ -44,6 +46,19 @@ namespace SokuLauncher.Tests.Support
         {
             Write($"modules/{name}/{name}.dll", dll);
             if (modJson != null) Write($"modules/{name}/mod.json", modJson);
+        }
+
+        [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateHardLink(string newFile, string existingFile, IntPtr securityAttributes);
+
+        /// <summary>
+        /// Second name for the same file. It keeps the old content when the file is replaced as a whole,
+        /// and changes when the file is overwritten in place, which can leave it half written.
+        /// </summary>
+        public static string HardLink(string file, string link)
+        {
+            if (!CreateHardLink(link, file, IntPtr.Zero)) throw new Win32Exception();
+            return link;
         }
 
         public string Read(string relativePath)

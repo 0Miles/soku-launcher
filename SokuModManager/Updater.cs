@@ -433,7 +433,15 @@ namespace SokuModManager
             foreach (UpdateFileInfoModel updateFileInfo in updateFileInfos)
             {
                 ModManager.Refresh();
-                ModManager.LoadSWRSToysSetting();
+                try
+                {
+                    ModManager.LoadSWRSToysSetting();
+                }
+                catch (IOException ex)
+                {
+                    // only which mods are enabled is unknown, an update may even be what repairs this
+                    Logger.LogError("Check for updates without the mod settings", ex);
+                }
 
                 switch (updateFileInfo.Name)
                 {

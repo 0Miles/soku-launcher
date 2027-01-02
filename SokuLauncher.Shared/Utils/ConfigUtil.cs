@@ -1,6 +1,7 @@
 ﻿using Microsoft.Win32;
 using Newtonsoft.Json;
 using SokuLauncher.Shared.Controls;
+using SokuModManager;
 using SokuModManager.Models.Mod;
 using SokuModManager.Models.Source;
 using System;
@@ -50,7 +51,20 @@ namespace SokuLauncher.Shared.Utils
             {
                 var json = File.ReadAllText(configFileName);
 
-                Config = JsonConvert.DeserializeObject<ConfigModel>(json) ?? new ConfigModel();
+                ConfigModel config = null;
+                try
+                {
+                    config = JsonConvert.DeserializeObject<ConfigModel>(json);
+                }
+                finally
+                {
+                    // Null also means an empty file. Back it up before anything saves over it.
+                    if (config == null)
+                    {
+                        File.Copy(configFileName, configFileName + ".corrupt.bak", true);
+                    }
+                }
+                Config = config ?? new ConfigModel();
 
                 if (Config.SokuModSettingGroups != null)
                 {
@@ -146,7 +160,7 @@ namespace SokuLauncher.Shared.Utils
             string configFileName = Path.Combine(Static.SelfFileDir, CONFIG_FILE_NAME);
 
             var jsonString = JsonConvert.SerializeObject(Config);
-            File.WriteAllText(configFileName, jsonString);
+            AtomicFile.WriteAllText(configFileName, jsonString);
         }
 
         private ConfigModel GenerateConfig()
