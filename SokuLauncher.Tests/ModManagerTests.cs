@@ -651,15 +651,11 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
-        public void IniOverride_LowerCaseKeyIsApplied()
+        [DataRow("giuroll")]
+        [DataRow("Giuroll")]
+        public void IniOverride_IsAppliedWhateverTheCasingOfTheName(string overrideKey)
         {
-            Assert.AreEqual("[S]\r\nk=new\r\n", ApplyIniOverride("giuroll"));
-        }
-
-        [KnownBug("IniSettingsOverride is looked up with a lower-cased name, so a mixed-case key is ignored")]
-        public void IniOverride_MixedCaseKeyIsApplied()
-        {
-            Assert.AreEqual("[S]\r\nk=new\r\n", ApplyIniOverride("Giuroll"));
+            Assert.AreEqual("[S]\r\nk=new\r\n", ApplyIniOverride(overrideKey));
         }
 
         private string ApplyIniOverride(string overrideKey)

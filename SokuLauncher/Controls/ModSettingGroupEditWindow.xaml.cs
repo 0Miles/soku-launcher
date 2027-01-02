@@ -2,7 +2,6 @@
 using SokuLauncher.Shared.Utils;
 using SokuLauncher.ViewModels;
 using SokuModManager.Models.Mod;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
@@ -93,19 +92,13 @@ namespace SokuLauncher.Controls
             var button = (Button)sender;
             var modName = (string)button.Tag;
             EditIniSettingsWindow EditIniSettingsWindow = new EditIniSettingsWindow();
-
-            if (ViewModel.IniSettingsOverride == null)
-            {
-                ViewModel.IniSettingsOverride = new Dictionary<string, List<IniSettingModel>>();
-            }
-            ViewModel.IniSettingsOverride.TryGetValue(modName.ToLower(), out List<IniSettingModel> iniSettings);
-            EditIniSettingsWindow.IniSettings = new ObservableCollection<IniSettingModel>(iniSettings ?? new List<IniSettingModel>());
+            EditIniSettingsWindow.IniSettings = new ObservableCollection<IniSettingModel>(ViewModel.GetIniSettings(modName));
             EditIniSettingsWindow.DefaultIniFileName = $"{modName}.ini";
             EditIniSettingsWindow.ShowDialog();
 
             if (EditIniSettingsWindow.DialogResult == true)
             {
-                ViewModel.IniSettingsOverride[modName] = EditIniSettingsWindow.IniSettings.ToList();
+                ViewModel.SetIniSettings(modName, EditIniSettingsWindow.IniSettings.ToList());
             }
         }
     }

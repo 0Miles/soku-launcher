@@ -354,8 +354,7 @@ namespace SokuModManager
                     }
                     else
                     {
-                        iniFile.EnableKey(modIniSetting.Key, modIniSetting.Section);
-                        iniFile.Write(modIniSetting.Key, modIniSetting.Value, modIniSetting.Section);
+                        iniFile.SetValue(modIniSetting.Key, modIniSetting.Value, modIniSetting.Section);
                     }
                 }
             }
@@ -553,15 +552,13 @@ namespace SokuModManager
                 foreach (var enableMod in settingGroup.EnableMods)
                 {
                     ChangeModEnabled(enableMod, true);
-                    if (settingGroup.IniSettingsOverride != null)
+                    var iniSettings = settingGroup.IniSettingsOverride?
+                        .FirstOrDefault(x => string.Equals(x.Key, enableMod, StringComparison.OrdinalIgnoreCase)).Value;
+                    if (iniSettings != null)
                     {
-                        settingGroup.IniSettingsOverride.TryGetValue(enableMod.ToLower(), out List<IniSettingModel> iniSettings);
-                        if (iniSettings != null)
+                        foreach (var iniSetting in iniSettings)
                         {
-                            foreach (var iniSetting in iniSettings)
-                            {
-                                ChangeModIniSetting(enableMod, iniSetting);
-                            }
+                            ChangeModIniSetting(enableMod, iniSetting);
                         }
                     }
                 }

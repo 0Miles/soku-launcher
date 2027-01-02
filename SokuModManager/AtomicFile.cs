@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -14,19 +15,21 @@ namespace SokuModManager
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool MoveFileEx(string existingFileName, string newFileName, int flags);
 
-        // Writes a temporary file next to the target and swaps it in, so an interruption never leaves half a file.
         public static void WriteAllText(string path, string content, Encoding encoding = null)
+        {
+            encoding = encoding ?? new UTF8Encoding(false);
+            WriteAllBytes(path, encoding.GetPreamble().Concat(encoding.GetBytes(content)).ToArray());
+        }
+
+        // Writes a temporary file next to the target and swaps it in, so an interruption never leaves half a file.
+        public static void WriteAllBytes(string path, byte[] bytes)
         {
             path = Path.GetFullPath(path);
             string tempPath = path + ".tmp";
             try
             {
-                encoding = encoding ?? new UTF8Encoding(false);
-                byte[] preamble = encoding.GetPreamble();
-                byte[] bytes = encoding.GetBytes(content);
                 using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    stream.Write(preamble, 0, preamble.Length);
                     stream.Write(bytes, 0, bytes.Length);
                     stream.Flush(true);
                 }

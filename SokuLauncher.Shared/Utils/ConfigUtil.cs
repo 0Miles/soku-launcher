@@ -69,6 +69,7 @@ namespace SokuLauncher.Shared.Utils
                 if (Config.SokuModSettingGroups != null)
                 {
                     bool addId = false;
+                    bool repaired = false;
                     foreach (var modSettingGroup in Config.SokuModSettingGroups)
                     {
                         if (string.IsNullOrWhiteSpace(modSettingGroup.Id))
@@ -76,8 +77,15 @@ namespace SokuLauncher.Shared.Utils
                             modSettingGroup.Id = Guid.NewGuid().ToString();
                             addId = true;
                         }
+                        repaired |= MergeIniSettings(modSettingGroup);
+                        repaired |= RemoveModLoader(modSettingGroup.EnableMods);
+                        repaired |= RemoveModLoader(modSettingGroup.DisableMods);
                     }
-                    if (addId)
+                    if (repaired)
+                    {
+                        BackupAndSaveConfig();
+                    }
+                    else if (addId)
                     {
                         SaveConfig();
                     }
@@ -161,6 +169,61 @@ namespace SokuLauncher.Shared.Utils
 
             var jsonString = JsonConvert.SerializeObject(Config);
             AtomicFile.WriteAllText(configFileName, jsonString);
+        }
+
+        private void BackupAndSaveConfig()
+        {
+            string configFileName = Path.Combine(Static.SelfFileDir, CONFIG_FILE_NAME);
+            string backupFileName = configFileName + ".bak";
+            try
+            {
+                if (!File.Exists(backupFileName))
+                {
+                    File.Copy(configFileName, backupFileName);
+                }
+                SaveConfig();
+            }
+            catch (Exception ex)
+            {
+                // The repaired config is used anyway and saved another time.
+                Logger.LogError("Save repaired config failed", ex);
+            }
+        }
+
+        // Older versions could add it to a mod setting when starting the game failed. It is not a mod that can be switched.
+        private static bool RemoveModLoader(List<string> modNames)
+        {
+            return modNames?.RemoveAll(x => string.Equals(x, "SokuModLoader", StringComparison.OrdinalIgnoreCase)) > 0;
+        }
+
+        // Older versions saved ini settings under the name of the mod, but only applied those under its lower-case name.
+        // So the lower-case ones win, and the others only add what is missing.
+        private static bool MergeIniSettings(ModSettingGroupModel modSettingGroup)
+        {
+            var iniSettingsOverride = modSettingGroup.IniSettingsOverride;
+            if (iniSettingsOverride == null || iniSettingsOverride.Keys.All(x => x == x.ToLowerInvariant())) return false;
+
+            var merged = new Dictionary<string, List<IniSettingModel>>();
+            foreach (var entry in iniSettingsOverride.OrderByDescending(x => x.Key == x.Key.ToLowerInvariant()))
+            {
+                string modName = entry.Key.ToLowerInvariant();
+                if (!merged.TryGetValue(modName, out List<IniSettingModel> iniSettings))
+                {
+                    merged[modName] = iniSettings = new List<IniSettingModel>();
+                }
+                iniSettings.AddRange((entry.Value ?? new List<IniSettingModel>())
+                    .Where(x => x != null && !iniSettings.Any(y => IsSameIniSetting(x, y)))
+                    .ToList());
+            }
+            modSettingGroup.IniSettingsOverride = merged;
+            return true;
+        }
+
+        private static bool IsSameIniSetting(IniSettingModel a, IniSettingModel b)
+        {
+            return string.Equals(a.FileName, b.FileName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(a.Section, b.Section, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(a.Key, b.Key, StringComparison.OrdinalIgnoreCase);
         }
 
         private ConfigModel GenerateConfig()
