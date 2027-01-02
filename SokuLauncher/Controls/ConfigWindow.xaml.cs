@@ -790,11 +790,7 @@ namespace SokuLauncher.Controls
                     }
                     else
                     {
-                        MessageBox.Show(
-                                LanguageService.GetString("UpdateManager-CheckForUpdates-AllLatest"),
-                                LanguageService.GetString("UpdateManager-MessageBox-Title"),
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Information);
+                        updatesManager.ReportNothingFound(updateList, LanguageService.GetString("UpdateManager-CheckForUpdates-AllLatest"));
                     }
                     ViewModel.CheckForUpdatesButtonText = null;
 
@@ -1013,11 +1009,7 @@ namespace SokuLauncher.Controls
             }
             else
             {
-                MessageBox.Show(
-                    LanguageService.GetString("UpdateManager-AllAvailableModsInstalled"),
-                    LanguageService.GetString("UpdateManager-MessageBox-Title"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                updatesManager.ReportNothingFound(updateList, LanguageService.GetString("UpdateManager-AllAvailableModsInstalled"));
             }
         }
 

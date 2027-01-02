@@ -21,6 +21,8 @@ namespace SokuLauncher.Shared.Utils
         const string CONFIG_FILE_NAME = "SokuLauncher.json";
         const string DEFAULT_SOKU_FILE_NAME = "th123.exe";
         const string DEFAULT_SOKU_DIR = ".";
+        const string SOKU_CN_GITEE_URL = "https://gitee.com/soku-cn/main-source/raw/main/";
+        const string SOKU_CN_GITEE_DEAD_URL = "https://soku-cn.gitee.io/main-source/";
         const string SOKU_FILE_NAME_REGEX = @"th123(?:[\s\w-()]+)?\.exe";
         public ConfigModel Config { get; set; } = new ConfigModel();
         public string SokuDirFullPath
@@ -112,10 +114,15 @@ namespace SokuLauncher.Shared.Utils
                         new SourceConfigModel
                         {
                             Name = "SokuCN-gitee",
-                            Url = "https://soku-cn.gitee.io/main-source/",
+                            Url = SOKU_CN_GITEE_URL,
                             PreferredDownloadLinkType = "gitee"
                         },
                     };
+                }
+
+                foreach (var source in Config.Sources.Where(x => x?.Url == SOKU_CN_GITEE_DEAD_URL))
+                {
+                    source.Url = SOKU_CN_GITEE_URL;
                 }
 
                 if (!CheckSokuDirAndFileExists(Config.SokuDirPath, Config.SokuFileName))
@@ -335,7 +342,7 @@ namespace SokuLauncher.Shared.Utils
                     new SourceConfigModel
                     {
                         Name = "SokuCN-gitee",
-                        Url = "https://soku-cn.gitee.io/main-source/",
+                        Url = SOKU_CN_GITEE_URL,
                         PreferredDownloadLinkType = "gitee"
                     },
                     new SourceConfigModel
@@ -374,7 +381,7 @@ namespace SokuLauncher.Shared.Utils
                     new SourceConfigModel
                     {
                         Name = "SokuCN-gitee",
-                        Url = "https://soku-cn.gitee.io/main-source/",
+                        Url = SOKU_CN_GITEE_URL,
                         PreferredDownloadLinkType = "gitee"
                     },
                     new SourceConfigModel
@@ -404,7 +411,7 @@ namespace SokuLauncher.Shared.Utils
                     new SourceConfigModel
                     {
                         Name = "SokuCN-gitee",
-                        Url = "https://soku-cn.gitee.io/main-source/",
+                        Url = SOKU_CN_GITEE_URL,
                         PreferredDownloadLinkType = "gitee"
                     }
                 };

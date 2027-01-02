@@ -635,6 +635,19 @@ namespace SokuLauncher.Tests
         }
 
         [TestMethod]
+        [DataRow("gitee", "b", "a")]
+        [DataRow(null, "a", "b")]
+        public void GetUpdateFileInfosFromSource_AcceptsMissingLinkTypes(string preferred, string first, string second)
+        {
+            var source = Source("M", (null, "a"), ("Gitee", "b"));
+            source.PreferredDownloadLinkType = preferred;
+
+            var links = new Updater(game.Path).GetUpdateFileInfosFromSource(source).Single().DownloadLinks;
+
+            CollectionAssert.AreEqual(new[] { first, second }, links.Select(x => x.Url).ToArray());
+        }
+
+        [TestMethod]
         [DataRow("{\"version\":")]
         [DataRow("")]
         public void GetUpdateFileInfosFromSource_ModJsonOfTheModLoaderIsBroken_StillFindsUpdates(string modJson)

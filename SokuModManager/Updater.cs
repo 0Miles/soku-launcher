@@ -237,7 +237,7 @@ namespace SokuModManager
                     };
 
                     newUpdateFileInfoModel.DownloadLinks = newUpdateFileInfoModel.DownloadLinks?
-                        .OrderByDescending(link => link.Type.ToLower() == source.PreferredDownloadLinkType.ToLower())
+                        .OrderByDescending(link => string.Equals(link.Type, source.PreferredDownloadLinkType, StringComparison.OrdinalIgnoreCase))
                         .ToList();
 
                     return newUpdateFileInfoModel;

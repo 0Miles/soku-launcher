@@ -41,6 +41,7 @@
     <system:String x:Key="UpdateManager-CheckForUpdates-Completed">All updates completed</system:String>
     <system:String x:Key="UpdateManager-ExecuteUpdates-Failed">The following mods could not be installed or updated:</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-AllLatest">All available mods have been updated to the latest version</system:String>
+    <system:String x:Key="UpdateManager-CheckIncomplete">Some update information could not be retrieved, so the result may be incomplete. Please try again later.</system:String>
     <system:String x:Key="UpdateManager-CheckForInstallable-UpdateSelectionWindow-Desc">The following mods are missing. Please install to make sure the game works correctly.</system:String>
     <system:String x:Key="UpdateManager-GetVersionInfoJson-Message">Check version info...</system:String>
     <system:String x:Key="UpdateManager-GetAvailableUpdateList-ParsingVersionInfoFailed">Parsing VersionInfo failed</system:String>

@@ -53,6 +53,7 @@ namespace SokuLauncher.Tests
             Assert.AreEqual(Path.GetFullPath(game.Path), Path.GetFullPath(util.SokuDirFullPath));
             Assert.AreEqual("Mine", util.Config.SokuModSettingGroups.Single().Name);
             CollectionAssert.AreEqual(new[] { "SokuCN-github", "SokuCN-gitee" }, util.Config.Sources.Select(x => x.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "https://soku-cn.latte.today", "https://gitee.com/soku-cn/main-source/raw/main/" }, util.Config.Sources.Select(x => x.Url).ToArray());
             string savedId = (string)JObject.Parse(File.ReadAllText(configPath))["SokuModSettingGroups"][0]["Id"];
             Assert.AreEqual(util.Config.SokuModSettingGroups.Single().Id, savedId);
         }
@@ -230,6 +231,31 @@ namespace SokuLauncher.Tests
                 Assert.AreEqual("old", File.ReadAllText(link));
             }
             finally { File.Delete(link); }
+        }
+
+        [TestMethod]
+        public void ReadConfig_ReplacesOnlyTheDeadSourceUrl()
+        {
+            const string dead = "https://soku-cn.gitee.io/main-source/";
+            File.WriteAllText(configPath, JsonConvert.SerializeObject(new
+            {
+                SokuDirPath = game.Path,
+                SokuFileName = "th123.exe",
+                Language = "zh-Hans",
+                Sources = new[]
+                {
+                    new { Name = "Renamed", Url = dead, PreferredDownloadLinkType = "github" },
+                    new { Name = "Mine", Url = dead + "fork/", PreferredDownloadLinkType = "gitee" },
+                    new { Name = "Empty", Url = (string)null, PreferredDownloadLinkType = "gitee" }
+                }
+            }));
+
+            var util = new ConfigUtil();
+            util.ReadConfig();
+
+            CollectionAssert.AreEqual(
+                new[] { "Renamed https://gitee.com/soku-cn/main-source/raw/main/ github", $"Mine {dead}fork/ gitee", "Empty  gitee" },
+                util.Config.Sources.Select(x => $"{x.Name} {x.Url} {x.PreferredDownloadLinkType}").ToArray());
         }
 
         [TestMethod]

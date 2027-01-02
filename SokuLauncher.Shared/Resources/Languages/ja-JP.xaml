@@ -41,6 +41,7 @@
     <system:String x:Key="UpdateManager-CheckForUpdates-Completed">更新が完了しました</system:String>
     <system:String x:Key="UpdateManager-ExecuteUpdates-Failed">次のモジュールのインストールまたは更新に失敗しました：</system:String>
     <system:String x:Key="UpdateManager-CheckForUpdates-AllLatest">すべてのモジュールが最新バージョンに更新されました</system:String>
+    <system:String x:Key="UpdateManager-CheckIncomplete">一部の更新情報を取得できなかったため、結果が不完全な可能性があります。しばらくしてからもう一度お試しください</system:String>
     <system:String x:Key="UpdateManager-CheckForInstallable-UpdateSelectionWindow-Desc">次のモジュールが不足しています。ゲームが正常に動作するようにインストールしてください</system:String>
     <system:String x:Key="UpdateManager-GetVersionInfoJson-Message">バージョン情報を確認中...</system:String>
     <system:String x:Key="UpdateManager-GetAvailableUpdateList-ParsingVersionInfoFailed">バージョン情報の解析に失敗しました</system:String>
