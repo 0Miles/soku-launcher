@@ -418,6 +418,10 @@ namespace SokuModManager
                         File.Delete(newVersionFileName);
                     }
                     CopyDirectory(updateWorkingDir, updateFileInfo.LocalFileDir);
+
+                    // The mod was wanted again, saving must not delete the new files.
+                    string mainFileName = string.IsNullOrWhiteSpace(updateFileInfo.LocalFileName) ? updateFileInfo.FileName : updateFileInfo.LocalFileName;
+                    ModManager.RemoveModToBeDeleted(Path.Combine(updateFileInfo.LocalFileDir, mainFileName));
                 }
                 else
                 {

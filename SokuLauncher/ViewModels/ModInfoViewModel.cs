@@ -1,5 +1,8 @@
 ﻿using SokuLauncher.Shared.ViewModels;
+using SokuModManager;
+using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 
@@ -7,11 +10,43 @@ namespace SokuLauncher.ViewModels
 {
     public class ModInfoViewModel : ViewModelBase
     {
+        // previousList: the list shown so far, its unsaved switches are carried over.
+        public static ObservableCollection<ModInfoViewModel> CreateList(ModManager modManager, IEnumerable<ModInfoViewModel> previousList = null)
+        {
+            var modsToBeDeleted = modManager.GetModsToBeDeleted();
+            var result = new ObservableCollection<ModInfoViewModel>();
+            foreach (var modInfo in modManager.ModInfoList)
+            {
+                var previous = previousList?.FirstOrDefault(x => string.Equals(x.FullPath, modInfo.FullPath, StringComparison.OrdinalIgnoreCase));
+                result.Add(new ModInfoViewModel()
+                {
+                    Name = modInfo.Name,
+                    FullPath = modInfo.FullPath,
+                    RelativePath = modInfo.RelativePath,
+                    DirName = modInfo.DirName,
+                    savedEnabled = modInfo.Enabled,
+                    Enabled = previous != null && previous.Enabled != previous.savedEnabled ? previous.Enabled : modInfo.Enabled,
+                    ToBeDeleted = modsToBeDeleted.Contains(modInfo),
+                    Version = modInfo.Version,
+                    Icon = modInfo.Icon,
+                    ConfigFileList = modInfo.ConfigFiles,
+                    Desc = modInfo.Description
+                });
+            }
+            return result;
+        }
+
+        public void MarkAsSaved()
+        {
+            savedEnabled = Enabled;
+        }
+
         public string Name { get; set; }
         public string FullPath { get; set; }
         public string RelativePath { get; set; }
         public string Desc { get; set; }
         public string DirName { get; set; }
+        private bool savedEnabled;
         private bool _Enabled;
         public bool Enabled
         {

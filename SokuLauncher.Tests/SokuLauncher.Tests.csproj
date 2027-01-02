@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\SokuLauncher\SokuLauncher.csproj" />
     <ProjectReference Include="..\SokuModManager\SokuModManager.csproj" />
     <ProjectReference Include="..\SokuLauncher.Shared\SokuLauncher.Shared.csproj" />
     <ProjectReference Include="..\SokuLauncher.UpdateCenter\SokuLauncher.UpdateCenter.csproj" />

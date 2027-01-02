@@ -53,8 +53,6 @@
     <Compile Include="Models\I18nFieldModel.cs" />
     <Compile Include="Models\Mod\IniSettingModel.cs" />
     <Compile Include="Models\Mod\ModInfoModel.cs" />
-    <Compile Include="Models\Mod\ModLoaderSettingsModel.cs" />
-    <Compile Include="Models\Mod\ModLoaderSettingsModuleModel.cs" />
     <Compile Include="Models\Mod\ModSettingGroupModel.cs" />
     <Compile Include="Models\Source\SourceConfigModel.cs" />
     <Compile Include="Models\Source\SourceModel.cs" />
@@ -69,6 +67,7 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SourceConfigManager.cs" />
     <Compile Include="SourceManager.cs" />
+    <Compile Include="SWRSToysIni.cs" />
     <Compile Include="Updater.cs" />
   </ItemGroup>
   <ItemGroup>
