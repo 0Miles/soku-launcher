@@ -46,6 +46,21 @@ jobs:
       - name: Build
         run: msbuild SokuLauncher.sln -m -p:Configuration=Release -v:minimal
 
+      # The exe is run directly: under vstest there is no entry assembly, which SokuLauncher.Shared needs.
+      - name: Test
+        run: .\SokuLauncher.Tests\bin\Release\net472\SokuLauncher.Tests.exe --no-ansi --report-trx --results-directory TestResults
+        env:
+          TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
+
+      - name: Upload test results
+        if: ${{ !cancelled() && hashFiles('TestResults/**') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: TestResults/
+          overwrite: true
+          retention-days: 7
+
       - name: Package
         run: |
           $exe = 'SokuLauncher\bin\Release\SokuLauncher.exe'

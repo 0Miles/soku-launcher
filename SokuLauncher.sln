@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SokuLauncher.Shared", "Soku
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SokuLauncher.UpdateCenter", "SokuLauncher.UpdateCenter\SokuLauncher.UpdateCenter.csproj", "{D2594D93-643C-47C0-86D7-D16C148F997F}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SokuLauncher.Tests", "SokuLauncher.Tests\SokuLauncher.Tests.csproj", "{7C1B5C0E-3B0A-4F0C-9C53-5D2B7E0C6A11}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -33,6 +35,10 @@ Global
 		{D2594D93-643C-47C0-86D7-D16C148F997F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D2594D93-643C-47C0-86D7-D16C148F997F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D2594D93-643C-47C0-86D7-D16C148F997F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7C1B5C0E-3B0A-4F0C-9C53-5D2B7E0C6A11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C1B5C0E-3B0A-4F0C-9C53-5D2B7E0C6A11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C1B5C0E-3B0A-4F0C-9C53-5D2B7E0C6A11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C1B5C0E-3B0A-4F0C-9C53-5D2B7E0C6A11}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
