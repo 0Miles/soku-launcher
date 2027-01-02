@@ -72,13 +72,20 @@ export function updateEntries(entries, release) {
     const asset = release.assets.find((a) => a.name === ASSET && a.state === 'uploaded');
     if (!asset) throw new Error(`${release.tag_name} has no ${ASSET}`);
     if (!entries.some((entry) => entry.Name === 'SokuLauncher')) throw new Error('version.json has no SokuLauncher entry');
-    return entries.map((entry) => (entry.Name !== 'SokuLauncher' ? entry : {
-        ...entry,
-        Notes: (release.body ?? '').replaceAll('\r\n', '\n').trim(),
-        Version: version,
-        DownloadUrl: asset.browser_download_url,
-        DownloadLinks: [{ Type: 'Github', Url: asset.browser_download_url }],
-    }));
+    // Older assets have no digest.
+    const sha256 = /^sha256:([0-9a-f]{64})$/.exec(asset.digest)?.[1];
+    return entries.map((entry) => {
+        if (entry.Name !== 'SokuLauncher') return entry;
+        const { Sha256: outdated, ...kept } = entry;
+        return {
+            ...kept,
+            Notes: (release.body ?? '').replaceAll('\r\n', '\n').trim(),
+            Version: version,
+            DownloadUrl: asset.browser_download_url,
+            DownloadLinks: [{ Type: 'Github', Url: asset.browser_download_url }],
+            ...(sha256 && { Sha256: sha256 }),
+        };
+    });
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 2 ** 26 });
@@ -133,7 +140,7 @@ export async function getLatestRelease(expected) {
 async function site(outDir, expected) {
     const release = await retry(() => getLatestRelease(expected));
     const entries = updateEntries(JSON.parse(readFileSync(join('docs', 'version.json'), 'utf8')), release);
-    const { Version, DownloadUrl } = entries.find((entry) => entry.Name === 'SokuLauncher');
+    const { Version, DownloadUrl, Sha256 } = entries.find((entry) => entry.Name === 'SokuLauncher');
     await retry(async () => {
         const response = await fetch(DownloadUrl, { method: 'HEAD' });
         if (!response.ok) throw new Error(`${DownloadUrl} returned ${response.status}`);
@@ -141,7 +148,7 @@ async function site(outDir, expected) {
     rmSync(outDir, { recursive: true, force: true });
     cpSync('docs', outDir, { recursive: true });
     writeFileSync(join(outDir, 'version.json'), JSON.stringify(entries, null, 4));
-    console.log(`version.json: ${Version}`);
+    console.log(`version.json: ${Version}, SHA-256: ${Sha256 ?? 'not available, launchers will not check the download'}`);
 }
 
 async function main([command, ...args]) {

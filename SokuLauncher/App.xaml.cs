@@ -25,6 +25,14 @@ namespace SokuLauncher
             // check if there is a new version of SokuLauncher
             await UpdateManager.CheckSelfIsUpdating();
 
+            // before MainWindow is created, because that clears the temporary folder of an update the other instance is running
+            bool isStartedWithoutArgs = e.Args.Length == 0;
+            if (isStartedWithoutArgs && IsAnotherInstanceRunning())
+            {
+                Current.Shutdown();
+                return;
+            }
+
             MainWindow mainWindow = new MainWindow();
 
             // if startup args contains file path, update or install mod from file
@@ -37,6 +45,7 @@ namespace SokuLauncher
                     Static.StartupArgs = Array.Empty<string>();
                     await mainWindow.ViewModel.UpdateManager.UpdateFromFile(paths[0]);
                     Current.Shutdown();
+                    return;
                 }
             }
 
@@ -125,16 +134,15 @@ namespace SokuLauncher
                     MessageBox.Show(ex.Message, LanguageService.GetString("Common-ErrorMessageBox-Title"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 Current.Shutdown();
+                return;
             }
 
             
-            // if there is another instance running, exit
-            var currentProcess = Process.GetCurrentProcess();
-            var currentExecutable = currentProcess.MainModule.FileName;
-            var runningProcesses = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(currentExecutable));
-            if (runningProcesses.Length > 1)
+            // the arguments did not start anything
+            if (!isStartedWithoutArgs && IsAnotherInstanceRunning())
             {
                 Current.Shutdown();
+                return;
             }
 
             // check for updates on startup
@@ -165,6 +173,14 @@ namespace SokuLauncher
             }
 
             mainWindow.Show();
+        }
+
+        private static bool IsAnotherInstanceRunning()
+        {
+            var currentProcess = Process.GetCurrentProcess();
+            var currentExecutable = currentProcess.MainModule.FileName;
+            var runningProcesses = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(currentExecutable));
+            return runningProcesses.Length > 1;
         }
 
         public App()

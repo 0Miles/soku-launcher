@@ -61,6 +61,19 @@ test('updateEntries changes only the SokuLauncher entry', () => {
     assert.equal(updateEntries(entries, { tag_name: 'v2.4.3.0', body: null, assets: [asset] })[0].Notes, '');
 });
 
+test('updateEntries passes on the checksum that GitHub calculated for the zip', () => {
+    const digest = 'c0ffee00'.repeat(8);
+    const sha256 = (entry, value) => {
+        const updated = updateEntries([entry], { tag_name: 'v2.4.3.0', assets: [{ ...asset, digest: value }] });
+        return JSON.parse(JSON.stringify(updated))[0].Sha256;
+    };
+    assert.equal(sha256(entries[0], `sha256:${digest}`), digest);
+    // Launchers refuse a zip that does not match, so without a usable digest nothing may be left of an older one.
+    for (const value of [null, undefined, `sha512:${digest}${digest}`, 'sha256:']) {
+        assert.equal(sha256({ ...entries[0], Sha256: 'old' }, value), undefined);
+    }
+});
+
 test('updateEntries refuses a release that launchers could not install', () => {
     assert.throws(() => updateEntries(entries, { tag_name: 'v2.4.3.0', assets: [] }), /has no SokuLauncher\.zip/);
     assert.throws(() => updateEntries(entries, { tag_name: 'v2.4.3.0', assets: [{ ...asset, state: 'starter' }] }), /has no/);
